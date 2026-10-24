@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block contenido %}
+<style>
+  .grande { width: 100%; padding: 14px; font-size: 16px; margin-top: 8px; }
+  .rojo { background: #b91c1c !important; }
+  .gris { background: #6b7280 !important; }
+  .en-linea { color: #065f46; }
+  .fuera { color: #991b1b; }
+</style>
+
+{% if not conductor %}
+  <div class="tarjeta">
+    <p>Tu usuario no tiene un perfil de conductor. Pide al administrador que lo cree.</p>
+  </div>
+{% else %}
+  <div class="tarjeta">
+    <h2>{{ conductor }}</h2>
+    <p>{% if conductor.vehiculo %}{{ conductor.vehiculo }}{% else %}Sin vehículo asignado{% endif %}</p>
+    <p>Estado:
+      <strong class="{% if conductor.disponible %}en-linea{% else %}fuera{% endif %}">
+        {% if conductor.disponible %}En línea{% else %}Fuera de línea{% endif %}
+      </strong>
+    </p>
+    <form method="post" action="{% url 'conductor_disponibilidad' %}">
+      {% csrf_token %}
+      <button class="grande {% if conductor.disponible %}rojo{% endif %}">
+        {% if conductor.disponible %}Ponerme fuera de línea{% else %}Ponerme en línea{% endif %}
+      </button>
+    </form>
+  </div>
+
+  {% for s in servicios %}
+    <div class="tarjeta">
+      {% if s.es_emergencia %}<span class="estado urgente">EMERGENCIA</span>{% endif %}
+      <h3>{{ s.origen }} → {{ s.destino }}</h3>
+      <p>
+        <span class="estado">{{ s.get_estado_display }}</span><br>
+        {{ s.fecha_hora|date:"d/m/Y H:i" }} · {{ s.num_pasajeros }} pasajero{{ s.num_pasajeros|pluralize }}<br>
+        Motivo: {{ s.motivo }}<br>
+        {% if s.requiere_aire %}Aire acondicionado requerido<br>{% endif %}
+        {% if s.observaciones %}Notas: {{ s.observaciones }}<br>{% endif %}
+        {% if s.minutos_llegada %}Llegada informada: {{ s.minutos_llegada }} min{% endif %}
+      </p>
+
+      {% if s.estado == "asignada" %}
+        <form method="post" action="{% url 'conductor_accion' s.pk 'aceptar' %}">
+          {% csrf_token %}
+          <label>¿En cuántos minutos llegas?</label>
+          <input type="number" name="minutos" min="1" max="240" required>
+          <button class="grande">Aceptar servicio</button>
+        </form>
+        <form method="post" action="{% url 'conductor_accion' s.pk 'rechazar' %}">
+          {% csrf_token %}
+          <button class="grande gris">Rechazar</button>
+        </form>
+      {% elif s.estado == "aceptada" %}
+        <form method="post" action="{% url 'conductor_accion' s.pk 'en_camino' %}">
+          {% csrf_token %}
+          <button class="grande">Salí hacia el origen</button>
+        </form>
+      {% elif s.estado == "en_camino" %}
+        <form method="post" action="{% url 'conductor_accion' s.pk 'iniciar' %}">
+          {% csrf_token %}
+          <button class="grande">Iniciar servicio</button>
+        </form>
+      {% elif s.estado == "en_curso" %}
+        <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
+          {% csrf_token %}
+          <button class="grande">Finalizar servicio</button>
+        </form>
+      {% endif %}
+    </div>
+  {% empty %}
+    <div class="tarjeta"><p>No tienes servicios asignados.</p></div>
+  {% endfor %}
+
+  {% if historial %}
+    <div class="tarjeta">
+      <h3>Últimos servicios completados</h3>
+      {% for s in historial %}
+        <div class="item">{{ s.origen }} → {{ s.destino }} · {{ s.fecha_hora|date:"d/m/Y H:i" }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -8,5 +8,8 @@
   {% if rol == "Despachador" or rol == "Administrador" %}
     <a class="boton" href="{% url 'panel_despacho' %}">Panel de despacho</a>
   {% endif %}
+  {% if rol == "Conductor" %}
+    <a class="boton" href="{% url 'conductor_panel' %}">Mis servicios</a>
+  {% endif %}
 </div>
 {% endblock %}
