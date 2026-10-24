@@ -1,0 +1,94 @@
+[1mdiff --git a/solicitudes/models.py b/solicitudes/models.py[m
+[1mindex 74406a7..28ea490 100644[m
+[1m--- a/solicitudes/models.py[m
+[1m+++ b/solicitudes/models.py[m
+[36m@@ -8,6 +8,48 @@[m [mclass TipoVehiculo(models.TextChoices):[m
+     BUS = 'bus' , "Bus"[m
+ [m
+ [m
+[32m+[m[32mclass PuntoTarifa(models.Model):[m
+[32m+[m[32m    nombre = models.CharField(max_length=100, unique=True)[m
+[32m+[m[32m    activo = models.BooleanField(default=True)[m
+[32m+[m
+[32m+[m[32m    class Meta:[m
+[32m+[m[32m        ordering = ["nombre"][m
+[32m+[m[32m        verbose_name = "Punto de tarifa"[m
+[32m+[m[32m        verbose_name_plural = "Puntos de tarifa"[m
+[32m+[m
+[32m+[m[32m    def __str__(self):[m
+[32m+[m[32m        return self.nombre[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass Tarifa(models.Model):[m
+[32m+[m[32m    origen = models.ForeignKey([m
+[32m+[m[32m        PuntoTarifa,[m
+[32m+[m[32m        on_delete=models.PROTECT,[m
+[32m+[m[32m        related_name="tarifas_origen",[m
+[32m+[m[32m    )[m
+[32m+[m[32m    destino = models.ForeignKey([m
+[32m+[m[32m        PuntoTarifa,[m
+[32m+[m[32m        on_delete=models.PROTECT,[m
+[32m+[m[32m        related_name="tarifas_destino",[m
+[32m+[m[32m    )[m
+[32m+[m[32m    valor = models.DecimalField(max_digits=12, decimal_places=2)[m
+[32m+[m[32m    activa = models.BooleanField(default=True)[m
+[32m+[m[32m    actualizada = models.DateTimeField(auto_now=True)[m
+[32m+[m
+[32m+[m[32m    class Meta:[m
+[32m+[m[32m        constraints = [[m
+[32m+[m[32m            models.UniqueConstraint([m
+[32m+[m[32m                fields=["origen", "destino"],[m
+[32m+[m[32m                name="tarifa_origen_destino_unica",[m
+[32m+[m[32m            ),[m
+[32m+[m[32m        ][m
+[32m+[m[32m        verbose_name = "Tarifa"[m
+[32m+[m[32m        verbose_name_plural = "Tarifas"[m
+[32m+[m
+[32m+[m[32m    def __str__(self):[m
+[32m+[m[32m        return f"{self.origen} → {self.destino}: ${self.valor}"[m
+[32m+[m
+[32m+[m
+ class CentroCostos(models.Model):[m
+     nombre = models.CharField(max_length=100, unique=True)[m
+     codigo = models.CharField(max_length=20, blank=True)[m
+[36m@@ -50,6 +92,40 @@[m [mclass Conductor(models.Model):[m
+         return self.usuario.get_full_name() or self.usuario.username[m
+ [m
+ class Solicitud(models.Model):[m
+[32m+[m[32m    tarifa = models.ForeignKey([m
+[32m+[m[32m        Tarifa,[m
+[32m+[m[32m        on_delete=models.PROTECT,[m
+[32m+[m[32m        null=True,[m
+[32m+[m[32m        blank=True,[m
+[32m+[m[32m        related_name="solicitudes",[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    valor_tarifa_aplicada = models.DecimalField([m
+[32m+[m[32m        max_digits=12,[m
+[32m+[m[32m        decimal_places=2,[m
+[32m+[m[32m        null=True,[m
+[32m+[m[32m        blank=True,[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    minutos_espera = models.PositiveIntegerField(default=0)[m
+[32m+[m[32m    recargo_espera = models.DecimalField([m
+[32m+[m[32m        max_digits=12,[m
+[32m+[m[32m        decimal_places=2,[m
+[32m+[m[32m        default=0,[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    recargo_adicional = models.DecimalField([m
+[32m+[m[32m        max_digits=12,[m
+[32m+[m[32m        decimal_places=2,[m
+[32m+[m[32m        default=0,[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    costo_total = models.DecimalField([m
+[32m+[m[32m        max_digits=12,[m
+[32m+[m[32m        decimal_places=2,[m
+[32m+[m[32m        null=True,[m
+[32m+[m[32m        blank=True,[m
+[32m+[m[32m    )[m
+     class Estado(models.TextChoices):[m
+         PENDIENTE = 'pendiente', "Pendiente"[m
+         APROBADA = 'aprobada', "Aprobada"[m

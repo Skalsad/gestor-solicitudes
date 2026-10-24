@@ -8,6 +8,48 @@ class TipoVehiculo(models.TextChoices):
     BUS = 'bus' , "Bus"
 
 
+class PuntoTarifa(models.Model):
+    nombre = models.CharField(max_length=100, unique=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+        verbose_name = "Punto de tarifa"
+        verbose_name_plural = "Puntos de tarifa"
+
+    def __str__(self):
+        return self.nombre
+
+
+class Tarifa(models.Model):
+    origen = models.ForeignKey(
+        PuntoTarifa,
+        on_delete=models.PROTECT,
+        related_name="tarifas_origen",
+    )
+    destino = models.ForeignKey(
+        PuntoTarifa,
+        on_delete=models.PROTECT,
+        related_name="tarifas_destino",
+    )
+    valor = models.DecimalField(max_digits=12, decimal_places=2)
+    activa = models.BooleanField(default=True)
+    actualizada = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["origen", "destino"],
+                name="tarifa_origen_destino_unica",
+            ),
+        ]
+        verbose_name = "Tarifa"
+        verbose_name_plural = "Tarifas"
+
+    def __str__(self):
+        return f"{self.origen} → {self.destino}: ${self.valor}"
+
+
 class CentroCostos(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
     codigo = models.CharField(max_length=20, blank=True)
@@ -50,6 +92,40 @@ class Conductor(models.Model):
         return self.usuario.get_full_name() or self.usuario.username
 
 class Solicitud(models.Model):
+    tarifa = models.ForeignKey(
+        Tarifa,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="solicitudes",
+    )
+
+    valor_tarifa_aplicada = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+
+    minutos_espera = models.PositiveIntegerField(default=0)
+    recargo_espera = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    recargo_adicional = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    costo_total = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
     class Estado(models.TextChoices):
         PENDIENTE = 'pendiente', "Pendiente"
         APROBADA = 'aprobada', "Aprobada"
