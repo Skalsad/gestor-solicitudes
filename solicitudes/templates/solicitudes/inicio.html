@@ -3,5 +3,7 @@
 <div class="tarjeta">
   <h2>Hola, {{ user.get_full_name|default:user.username }}</h2>
   <p>Tu rol: <strong>{{ rol }}</strong></p>
+  <a class="boton" href="{% url 'nueva_solicitud' %}">Nueva solicitud</a>
+  <a class="boton" href="{% url 'mis_solicitudes' %}">Mis solicitudes</a>
 </div>
 {% endblock %}

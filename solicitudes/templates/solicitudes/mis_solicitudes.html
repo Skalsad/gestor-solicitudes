@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block contenido %}
+<div class="tarjeta">
+  <h2>Mis solicitudes</h2>
+  {% for s in solicitudes %}
+    <div class="item">
+      <strong>{{ s.origen }} → {{ s.destino }}</strong>
+      <span class="estado">{{ s.get_estado_display }}</span><br>
+      {{ s.fecha_hora|date:"d/m/Y H:i" }} · {{ s.centro_costos }}<br>
+      {% if s.conductor %}Conductor: {{ s.conductor }}{% endif %}
+      {% if s.minutos_llegada %} · Llega en {{ s.minutos_llegada }} min{% endif %}
+    </div>
+  {% empty %}
+    <p>Aún no tienes solicitudes.</p>
+  {% endfor %}
+  <a class="boton" href="{% url 'nueva_solicitud' %}">Nueva solicitud</a>
+</div>
+{% endblock %}
