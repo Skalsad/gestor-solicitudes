@@ -10,15 +10,18 @@
              justify-content: space-between; align-items: center; }
     header a { color: #fff; text-decoration: none; }
     main { max-width: 480px; margin: 24px auto; padding: 0 16px; }
+    main.ancho { max-width: 900px; }
     .tarjeta { background: #fff; padding: 20px; border-radius: 10px;
                box-shadow: 0 1px 4px rgba(0,0,0,.12); margin-bottom: 16px; }
     input, select, textarea { width: 100%; padding: 10px; margin: 4px 0 12px; box-sizing: border-box; }
-    input[type=checkbox] { width: auto; margin-right: 8px; }
+    input[type=checkbox], input[type=radio] { width: auto; margin-right: 8px; }
     button, a.boton { background: #1f3864; color: #fff; border: 0; padding: 10px 16px;
              border-radius: 6px; cursor: pointer; text-decoration: none; display: inline-block; }
     header button { background: #fff; color: #1f3864; }
     .aviso { background: #d1fae5; color: #065f46; padding: 10px; border-radius: 6px; margin-bottom: 12px; }
+    .aviso.error { background: #fee2e2; color: #991b1b; }
     .estado { padding: 2px 8px; border-radius: 10px; background: #e5e7eb; font-size: 12px; }
+    .estado.urgente { background: #fee2e2; color: #991b1b; font-weight: bold; }
     .errorlist { color: #b91c1c; padding-left: 16px; margin: 0; }
     .item { border-bottom: 1px solid #e5e7eb; padding: 12px 0; }
     .item:last-child { border-bottom: 0; }
@@ -31,8 +34,8 @@
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Salir</button></form>
     {% endif %}
   </header>
-  <main>
-    {% for m in messages %}<div class="aviso">{{ m }}</div>{% endfor %}
+  <main class="{% block clase %}{% endblock %}">
+    {% for m in messages %}<div class="aviso {{ m.tags }}">{{ m }}</div>{% endfor %}
     {% block contenido %}{% endblock %}
   </main>
 </body>
