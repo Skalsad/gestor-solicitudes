@@ -62,6 +62,32 @@ class Tarifa(models.Model):
     def __str__(self):
         return f"{self.origen} → {self.destino}: ${self.valor}"
 
+class ReglasTarifa(models.Model):
+    """Reglas de cobro (una sola fila). Valores iniciales tomados del Excel de tarifas 2026."""
+    minutos_espera_gratis = models.PositiveIntegerField(default=15)
+    valor_minuto_espera = models.DecimalField(max_digits=10, decimal_places=2, default=623)
+    adicional_zonas_distintas = models.DecimalField(max_digits=10, decimal_places=2, default=20898)
+    adicional_cambio_municipio = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Pendiente de confirmar con el cliente.",
+    )
+    adicional_santander = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Pendiente de confirmar con el cliente.",
+    )
+
+    class Meta:
+        verbose_name = "Reglas de tarifa"
+        verbose_name_plural = "Reglas de tarifa"
+
+    def __str__(self):
+        return "Reglas de tarifa"
+
+    @classmethod
+    def obtener(cls):
+        reglas, _ = cls.objects.get_or_create(pk=1)
+        return reglas
+
 
 class CentroCostos(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
@@ -113,6 +139,15 @@ class Conductor(models.Model):
         return self.usuario.get_full_name() or self.usuario.username
 
 class Solicitud(models.Model):
+    punto_origen = models.ForeignKey(
+        PuntoTarifa, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="solicitudes_origen",
+    )
+    punto_destino = models.ForeignKey(
+        PuntoTarifa, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="solicitudes_destino",
+    )
+
     tarifa = models.ForeignKey(
         Tarifa,
         on_delete=models.PROTECT,

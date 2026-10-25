@@ -5,6 +5,7 @@ from django.urls import path
 from .models import (
     Empresa,
     PuntoTarifa,
+    ReglasTarifa,
     Tarifa,
     CentroCostos,
     Vehiculo,
@@ -144,3 +145,20 @@ class SolicitudAdmin(admin.ModelAdmin):
             ),
         ]
         return urls_personalizadas + urls
+
+@admin.register(ReglasTarifa)
+class ReglasTarifaAdmin(admin.ModelAdmin):
+    list_display = (
+        "__str__",
+        "minutos_espera_gratis",
+        "valor_minuto_espera",
+        "adicional_zonas_distintas",
+        "adicional_cambio_municipio",
+        "adicional_santander",
+    )
+
+    def has_add_permission(self, request):
+        return not ReglasTarifa.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False

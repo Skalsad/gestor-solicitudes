@@ -7,6 +7,8 @@
       <strong>{{ s.origen }} → {{ s.destino }}</strong>
       <span class="estado">{{ s.get_estado_display }}</span><br>
       {{ s.fecha_hora|date:"d/m/Y H:i" }} · {{ s.centro_costos }}<br>
+      {% if s.punto_origen %}{{ s.punto_origen }} → {{ s.punto_destino }}<br>{% endif %}
+      {% if s.costo_total %}Valor estimado: ${{ s.costo_total|floatformat:"0g" }}<br>{% endif %}
       {% if s.conductor %}Conductor: {{ s.conductor }}{% endif %}
       {% if s.minutos_llegada %} · Llega en {{ s.minutos_llegada }} min{% endif %}
     </div>
