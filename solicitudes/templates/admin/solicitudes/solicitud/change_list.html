@@ -1,0 +1,11 @@
+
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+  <li>
+    <a href="{% url 'admin:solicitudes_importar_tarifas' %}" class="addlink">
+  Importar tarifas desde Excel
+</a>
+  </li>
+  {{ block.super }}
+{% endblock %}

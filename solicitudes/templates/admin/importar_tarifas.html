@@ -1,0 +1,28 @@
+
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <h1>Importar tarifas desde Excel</h1>
+
+  <p>
+    Selecciona el archivo Excel (.xlsx) que contiene la matriz de tarifas.
+  </p>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    {{ form.as_p }}
+
+    <div class="submit-row">
+      <input
+        type="submit"
+        value="Importar tarifas"
+        class="default"
+      >
+
+      <a href="{% url 'admin:solicitudes_solicitud_changelist' %}">
+        Cancelar
+      </a>
+    </div>
+  </form>
+{% endblock %}

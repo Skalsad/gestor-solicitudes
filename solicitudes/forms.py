@@ -28,3 +28,25 @@ class SolicitudForm(forms.ModelForm):
         if fecha < timezone.now():
             raise forms.ValidationError("La fecha y hora deben ser futuras.")
         return fecha
+
+    
+class ArchivoTarifasForm(forms.Form):
+    archivo = forms.FileField(
+        label="Archivo Excel de tarifas",
+        help_text="Selecciona un archivo Excel .xlsx.",
+    )
+
+    def clean_archivo(self):
+        archivo = self.cleaned_data["archivo"]
+
+        if not archivo.name.lower().endswith(".xlsx"):
+            raise forms.ValidationError(
+                "El archivo debe tener extensión .xlsx."
+            )
+
+        if archivo.size > 10 * 1024 * 1024:
+            raise forms.ValidationError(
+                "El archivo no puede superar los 10 MB."
+            )
+
+        return archivo
