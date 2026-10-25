@@ -7,6 +7,19 @@ class TipoVehiculo(models.TextChoices):
     VAN = 'van' , "Van"
     BUS = 'bus' , "Bus"
 
+class Empresa(models.Model):
+    nombre = models.CharField(max_length=100, unique=True)
+    codigo = models.CharField(max_length=20, unique=True)
+    activa = models.BooleanField(default=True)
+    creada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nombre"]
+        verbose_name = "Empresa"
+        verbose_name_plural = "Empresas"
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nombre}"
 
 class PuntoTarifa(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
@@ -56,7 +69,7 @@ class CentroCostos(models.Model):
     presupuesto_mensual = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     activo = models.BooleanField(default=True)
 
-    class meta:
+    class Meta:
         verbose_name = "Centro de Costos"
         verbose_name_plural = "Centros de Costos"
 
@@ -66,11 +79,19 @@ class CentroCostos(models.Model):
 
 class Vehiculo(models.Model):
     placa = models.CharField(max_length=10, unique=True)
+    empresa_operadora = models.ForeignKey(
+    Empresa,
+    on_delete=models.PROTECT,
+    null=True,
+    blank=True,
+    related_name="vehiculos",
+)
     tipo = models.CharField(max_length=20, choices=TipoVehiculo.choices)
     capacidad = models.PositiveIntegerField(default=4)
     aire_acondicionado = models.BooleanField(default=False)
     es_emergencia = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
+    
 
     def __str__(self):
         return f"{self.placa} ({self.get_tipo_display()})"
@@ -138,6 +159,22 @@ class Solicitud(models.Model):
 
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete = models.PROTECT, related_name="solicitudes")
 
+    empresa_solicitante = models.ForeignKey(
+        Empresa,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="solicitudes_realizadas",
+    )
+
+    empresa_prestadora = models.ForeignKey(
+        Empresa,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="solicitudes_prestadas",
+    )
+
     centro_costos = models.ForeignKey(CentroCostos, on_delete=models.PROTECT, related_name="solicitudes")
 
     origen = models.CharField(max_length=200)
@@ -159,8 +196,9 @@ class Solicitud(models.Model):
 
     actualizada = models.DateTimeField(auto_now=True)
 
-    class meta:
+    class Meta:
         ordering = ["-fecha_hora"]
+        verbose_name = "Solicitud"
         verbose_name_plural = "Solicitudes"
 
     def __str__(self):
