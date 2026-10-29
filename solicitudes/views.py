@@ -9,10 +9,22 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
+from django.db import transaction
+from django.db.models import Count, Q
 
 from .forms import SolicitudForm
-from .models import Conductor, Empresa, PerfilUsuario, Solicitud
-
+from .models import (
+    Conductor,
+    Empresa,
+    NotificacionSupervisor,
+    OfertaConductor,
+    PerfilUsuario,
+    Solicitud,
+)
+from .dispatch import (
+    crear_siguiente_oferta,
+    conductores_compatibles as conductores_compatibles_despacho,
+)
 Rol = PerfilUsuario.Rol
 Estado = Solicitud.Estado
 
@@ -152,18 +164,41 @@ def inicio(request):
 
 # ------------------------------------------------------------- cliente
 
+
 @solo_roles(Rol.CLIENTE, Rol.ADMINISTRADOR)
 def nueva_solicitud(request):
     if request.method == "POST":
         form = SolicitudForm(request.POST, usuario=request.user)
+
         if form.is_valid():
-            form.save()
-            messages.success(request, "Solicitud enviada.")
+            solicitud = form.save(commit=False)
+            solicitud.estado = Estado.APROBADA
+            solicitud.save()
+
+            oferta = crear_siguiente_oferta(solicitud.pk)
+
+            if oferta:
+                messages.success(
+                    request,
+                    f"Solicitud #{solicitud.pk} creada. "
+                    "Se ha enviado una oferta al primer conductor.",
+                )
+            else:
+                messages.warning(
+                    request,
+                    f"Solicitud #{solicitud.pk} creada, pero no hay "
+                    "conductores compatibles disponibles en este momento.",
+                )
+
             return redirect("inicio")
     else:
         form = SolicitudForm(usuario=request.user)
-    return render(request, "solicitudes/nueva.html", {"form": form})
 
+    return render(
+        request,
+        "solicitudes/nueva.html",
+        {"form": form},
+    )
 
 @solo_roles(Rol.CLIENTE)
 def mis_solicitudes(request):
@@ -194,13 +229,29 @@ def cancelar(request, pk):
 @solo_roles(Rol.ADMINISTRADOR)
 def administracion(request):
     visibles = solicitudes_visibles(request.user)
-    por_asignar = visibles.filter(estado__in=ESTADOS_COLA).order_by(
-        "-es_emergencia", "fecha_hora"
-    )
+
+    solicitudes_con_oferta_pendiente = OfertaConductor.objects.filter(
+        estado=OfertaConductor.Estado.PENDIENTE
+    ).values_list("solicitud_id", flat=True)
+
+    por_asignar = visibles.filter(
+        Q(estado__in=ESTADOS_COLA)
+        | Q(
+            estado=Estado.ASIGNADA,
+            pk__in=solicitudes_con_oferta_pendiente,
+        )
+    ).order_by("-es_emergencia", "fecha_hora")
 
     estado = request.GET.get("estado", "")
     desde = fecha_o_none(request.GET.get("desde"))
     hasta = fecha_o_none(request.GET.get("hasta"))
+
+        # Notificaciones del supervisor
+    notificaciones = NotificacionSupervisor.objects.filter(
+        usuario=request.user
+    ).select_related(
+        "solicitud"
+    ).order_by("-creada")
 
     viajes = visibles
     if estado in Estado.values:
@@ -222,37 +273,112 @@ def administracion(request):
             "desde": request.GET.get("desde", ""),
             "hasta": request.GET.get("hasta", ""),
             "cancelables": ESTADOS_CANCELABLES,
+            "notificaciones": notificaciones,
         },
     )
 
 
 @solo_roles(Rol.ADMINISTRADOR)
+@require_POST
+def marcar_notificacion_leida(request, pk):
+    notificacion = get_object_or_404(
+        NotificacionSupervisor,
+        pk=pk,
+        usuario=request.user,
+    )
+
+    notificacion.leida = True
+    notificacion.save(update_fields=["leida"])
+
+    messages.success(
+        request,
+        "Notificación marcada como leída.",
+    )
+
+    return redirect("administracion")
+
+@solo_roles(Rol.ADMINISTRADOR)
 def asignar(request, pk):
     solicitud = get_object_or_404(
-        solicitudes_visibles(request.user), pk=pk, estado__in=ESTADOS_COLA
+        solicitudes_visibles(request.user),
+        pk=pk,
+        estado__in=ESTADOS_COLA + [Estado.ASIGNADA],
     )
-    candidatos = con_servicios_del_mes(conductores_compatibles(solicitud))
+
+    # Buscar conductores compatibles y ordenarlos por servicios del mes.
+    candidatos = conductores_compatibles_despacho(
+        solicitud,
+        excluir_ofertados=False,
+    )
 
     if request.method == "POST":
         elegido = request.POST.get("conductor", "")
-        conductor = candidatos.filter(pk=elegido).first() if elegido.isdigit() else None
-        if conductor is None:
-            messages.error(request, "Elige un conductor de la lista.")
-        else:
-            solicitud.conductor = conductor
-            solicitud.estado = Estado.ASIGNADA
-            if solicitud.empresa_prestadora is None:
-                solicitud.empresa_prestadora = conductor.vehiculo.empresa_operadora
-            solicitud.save()
-            messages.success(
-                request, f"Solicitud #{solicitud.pk} asignada a {conductor}."
+
+        with transaction.atomic():
+            # Bloquear la solicitud para evitar cambios simultáneos.
+            solicitud = get_object_or_404(
+                solicitudes_visibles(request.user).select_for_update(),
+                pk=pk,
+                estado__in=ESTADOS_COLA + [Estado.ASIGNADA],
             )
-            return redirect("administracion")
+
+            # Volver a comprobar la disponibilidad del conductor.
+            candidatos_actualizados = conductores_compatibles_despacho(
+                solicitud,
+                excluir_ofertados=False,
+            )
+
+            conductor = (
+                candidatos_actualizados.filter(pk=elegido).first()
+                if elegido.isdigit()
+                else None
+            )
+
+            if conductor is None:
+                messages.error(
+                    request,
+                    "El conductor elegido ya no está disponible "
+                    "o no cumple los requisitos del servicio.",
+                )
+            else:
+                ahora = timezone.now()
+
+                # Cancelar las ofertas pendientes de esta solicitud.
+                OfertaConductor.objects.filter(
+                    solicitud=solicitud,
+                    estado=OfertaConductor.Estado.PENDIENTE,
+                ).update(
+                    estado=OfertaConductor.Estado.CANCELADA,
+                    respondida_en=ahora,
+                )
+
+                # Asignar el servicio al conductor seleccionado.
+                solicitud.conductor = conductor
+                solicitud.estado = Estado.ASIGNADA
+                solicitud.minutos_llegada = None
+
+                if solicitud.empresa_prestadora_id is None:
+                    solicitud.empresa_prestadora = (
+                        conductor.vehiculo.empresa_operadora
+                    )
+
+                # Se conserva el valor y la tarifa ya calculados.
+                solicitud.save()
+
+                messages.success(
+                    request,
+                    f"Solicitud #{solicitud.pk} asignada a {conductor}. "
+                    "Las ofertas anteriores pendientes fueron canceladas.",
+                )
+                return redirect("administracion")
 
     return render(
         request,
         "solicitudes/asignar.html",
-        {"solicitud": solicitud, "candidatos": candidatos},
+        {
+            "solicitud": solicitud,
+            "candidatos": candidatos,
+        },
     )
 
 
@@ -299,24 +425,68 @@ def conductor_disponibilidad(request):
     return redirect("conductor_panel")
 
 
+
 @solo_roles(Rol.CONDUCTOR)
 @require_POST
 def conductor_accion(request, pk, accion):
     if accion not in TRANSICIONES:
         raise Http404
+
     conductor = perfil_conductor(request.user)
     if conductor is None:
         raise Http404
-    solicitud = get_object_or_404(Solicitud, pk=pk, conductor=conductor)
+
+    solicitud = get_object_or_404(
+        Solicitud,
+        pk=pk,
+        conductor=conductor,
+    )
+
     estado_requerido, estado_nuevo = TRANSICIONES[accion]
 
     if solicitud.estado != estado_requerido:
-        messages.error(request, "Esa acción ya no está disponible para este servicio.")
+        messages.error(
+            request,
+            "Esa acción ya no está disponible para este servicio.",
+        )
         return redirect("conductor_panel")
 
-    
+    oferta = None
+
+    if accion in ("aceptar", "rechazar"):
+        oferta = (
+            OfertaConductor.objects.filter(
+                solicitud=solicitud,
+                conductor=conductor,
+                estado=OfertaConductor.Estado.PENDIENTE,
+            )
+            .order_by("-creada")
+            .first()
+        )
+
+        # Una oferta vencida no se puede aceptar ni rechazar
+        # como si todavía estuviera vigente.
+        if oferta and oferta.vence_en <= timezone.now():
+            oferta.estado = OfertaConductor.Estado.VENCIDA
+            oferta.respondida_en = timezone.now()
+            oferta.save(update_fields=["estado", "respondida_en"])
+
+            solicitud.conductor = None
+            solicitud.minutos_llegada = None
+            solicitud.estado = Estado.APROBADA
+            solicitud.save()
+
+            crear_siguiente_oferta(solicitud.pk)
+
+            messages.warning(
+                request,
+                "La oferta venció. Se intentará contactar a otro conductor.",
+            )
+            return redirect("conductor_panel")
+
     if accion == "aceptar":
         minutos = request.POST.get("minutos", "")
+
         if not (minutos.isdigit() and 1 <= int(minutos) <= 240):
             messages.error(
                 request,
@@ -326,19 +496,36 @@ def conductor_accion(request, pk, accion):
 
         solicitud.minutos_llegada = int(minutos)
 
-    if accion == "rechazar":
+        if oferta:
+            oferta.estado = OfertaConductor.Estado.ACEPTADA
+            oferta.respondida_en = timezone.now()
+            oferta.save(update_fields=["estado", "respondida_en"])
+
+    elif accion == "rechazar":
+        if oferta:
+            oferta.estado = OfertaConductor.Estado.RECHAZADA
+            oferta.respondida_en = timezone.now()
+            oferta.save(update_fields=["estado", "respondida_en"])
+
         solicitud.conductor = None
         solicitud.minutos_llegada = None
+        solicitud.estado = Estado.APROBADA
 
-    if accion == "finalizar":
+    elif accion == "finalizar":
         solicitud.novedades_conductor = (
             request.POST.get("novedades_conductor", "").strip()
         )
 
     solicitud.estado = estado_nuevo
     solicitud.save()
+
+    if accion == "rechazar":
+        crear_siguiente_oferta(solicitud.pk)
+
     messages.success(
         request,
         f"Servicio #{solicitud.pk}: {solicitud.get_estado_display()}.",
     )
+
     return redirect("conductor_panel")
+

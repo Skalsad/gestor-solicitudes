@@ -18,4 +18,9 @@ urlpatterns = [
     path("conductor/", views.conductor_panel, name="conductor_panel"),
     path("conductor/disponibilidad/", views.conductor_disponibilidad, name="conductor_disponibilidad"),
     path("conductor/<int:pk>/<str:accion>/", views.conductor_accion, name="conductor_accion"),
+    path(
+    "notificaciones/<int:pk>/leida/",
+    views.marcar_notificacion_leida,
+    name="marcar_notificacion_leida",
+),
 ]

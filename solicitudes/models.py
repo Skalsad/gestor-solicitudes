@@ -165,6 +165,58 @@ class Conductor(models.Model):
     def __str__(self):
         return self.usuario.get_full_name() or self.usuario.username
 
+    
+class OfertaConductor(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        ACEPTADA = "aceptada", "Aceptada"
+        RECHAZADA = "rechazada", "Rechazada"
+        VENCIDA = "vencida", "Vencida"
+        CANCELADA = "cancelada", "Cancelada"
+
+    solicitud = models.ForeignKey(
+        "Solicitud",
+        on_delete=models.CASCADE,
+        related_name="ofertas",
+    )
+    conductor = models.ForeignKey(
+        Conductor,
+        on_delete=models.PROTECT,
+        related_name="ofertas_recibidas",
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        default=Estado.PENDIENTE,
+    )
+    creada = models.DateTimeField(auto_now_add=True)
+    vence_en = models.DateTimeField()
+    respondida_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creada"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["solicitud", "conductor"],
+                name="oferta_unica_por_solicitud_conductor",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["estado", "vence_en"],
+                name="oferta_estado_vencimiento_idx",
+            ),
+        ]
+        verbose_name = "Oferta a conductor"
+        verbose_name_plural = "Ofertas a conductores"
+
+    def __str__(self):
+        return (
+            f"Oferta de solicitud #{self.solicitud_id} "
+            f"para {self.conductor}"
+        )
+
+
 class Solicitud(models.Model):
     punto_origen = models.ForeignKey(
         PuntoTarifa, on_delete=models.PROTECT, null=True, blank=True,
@@ -270,3 +322,32 @@ class Solicitud(models.Model):
 
     def __str__(self):
         return f"#{self.pk} {self.origen} -> {self.destino}"
+
+class NotificacionSupervisor(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notificaciones_transporte",
+    )
+    solicitud = models.ForeignKey(
+        "Solicitud",
+        on_delete=models.CASCADE,
+        related_name="notificaciones_supervisor",
+    )
+    mensaje = models.CharField(max_length=255)
+    creada = models.DateTimeField(auto_now_add=True)
+    leida = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-creada"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "solicitud"],
+                name="notificacion_unica_supervisor_solicitud",
+            ),
+        ]
+        verbose_name = "Notificación a supervisor"
+        verbose_name_plural = "Notificaciones a supervisores"
+
+    def __str__(self):
+        return f"Solicitud #{self.solicitud_id}: {self.usuario}"
