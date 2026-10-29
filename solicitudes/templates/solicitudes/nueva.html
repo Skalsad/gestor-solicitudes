@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block contenido %}
 <div class="tarjeta">
-  <h2>Nueva solicitud</h2>
+  <h2>Solicitar servicio</h2>
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}

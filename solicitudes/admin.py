@@ -1,24 +1,27 @@
 
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.urls import path
 
 from .models import (
     Empresa,
     PuntoTarifa,
-    ReglasTarifa,
     Tarifa,
     CentroCostos,
     Vehiculo,
     Conductor,
     Solicitud,
+    ReglasTarifa,
+    PerfilUsuario,
 )
 from .views_tarifas import importar_tarifas_view
 
 
 @admin.register(Empresa)
 class EmpresaAdmin(admin.ModelAdmin):
-    list_display = ("codigo", "nombre", "activa", "creada")
-    list_filter = ("activa",)
+    list_display = ("codigo", "nombre", "tipo", "activa", "creada")
+    list_filter = ("tipo", "activa")
     search_fields = ("codigo", "nombre")
     ordering = ("nombre",)
 
@@ -95,10 +98,9 @@ class SolicitudAdmin(admin.ModelAdmin):
         "empresa_prestadora",
         "solicitante",
         "centro_costos",
-        "origen",
-        "destino",
+        "punto_origen",
+        "punto_destino",
         "fecha_hora",
-        "tipo_vehiculo",
         "conductor",
         "estado",
         "costo_total",
@@ -132,6 +134,8 @@ class SolicitudAdmin(admin.ModelAdmin):
         "conductor__usuario",
         "conductor__vehiculo",
         "tarifa",
+        "punto_origen",
+        "punto_destino",
     )
     ordering = ("-fecha_hora",)
 
@@ -145,6 +149,7 @@ class SolicitudAdmin(admin.ModelAdmin):
             ),
         ]
         return urls_personalizadas + urls
+
 
 @admin.register(ReglasTarifa)
 class ReglasTarifaAdmin(admin.ModelAdmin):
@@ -162,3 +167,29 @@ class ReglasTarifaAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+User = get_user_model()
+
+
+class PerfilInline(admin.StackedInline):
+    model = PerfilUsuario
+    can_delete = False
+    max_num = 1
+    verbose_name_plural = "Perfil (rol y empresa)"
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class UserAdmin(BaseUserAdmin):
+    inlines = [PerfilInline]
+    list_display = BaseUserAdmin.list_display + ("perfil_resumen",)
+
+    @admin.display(description="Perfil")
+    def perfil_resumen(self, obj):
+        perfil = getattr(obj, "perfil", None)
+        if perfil is None:
+            return "—"
+        return f"{perfil.get_rol_display()} · {perfil.empresa or 'sin empresa'}"

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block clase %}ancho{% endblock %}
+{% block contenido %}
+
+<div class="tarjeta">
+  <h2>Por asignar ({{ por_asignar|length }})</h2>
+  {% for s in por_asignar %}
+    <div class="item">
+      {% if s.es_emergencia %}<span class="estado urgente">EMERGENCIA</span>{% endif %}
+      <strong>{{ s.punto_origen|default:s.origen }} → {{ s.punto_destino|default:s.destino }}</strong>
+      <span class="estado">{{ s.get_estado_display }}</span><br>
+      {{ s.fecha_hora|date:"d/m/Y H:i" }} · {{ s.num_pasajeros }} pasajero{{ s.num_pasajeros|pluralize }}
+      {% if s.requiere_aire %} · Aire acondicionado{% endif %}<br>
+      {{ s.solicitante.get_full_name|default:s.solicitante.username }}
+      {% if s.empresa_solicitante %} · {{ s.empresa_solicitante.nombre }}{% endif %}
+      {% if s.costo_total %} · ${{ s.costo_total|floatformat:"0g" }}{% endif %}<br><br>
+      <a class="boton" href="{% url 'asignar' s.pk %}">Asignar</a>
+      <form class="en-linea" method="post" action="{% url 'cancelar' s.pk %}">
+        {% csrf_token %}<button class="secundario">Cancelar</button>
+      </form>
+    </div>
+  {% empty %}
+    <p>No hay solicitudes por asignar.</p>
+  {% endfor %}
+</div>
+
+<div class="tarjeta">
+  <h2>Viajes</h2>
+  <form method="get">
+    <select name="estado">
+      <option value="">Todos los estados</option>
+      {% for valor, nombre in estados %}
+        <option value="{{ valor }}" {% if valor == estado %}selected{% endif %}>{{ nombre }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="desde" value="{{ desde }}">
+    <input type="date" name="hasta" value="{{ hasta }}">
+    <button type="submit">Filtrar</button>
+  </form>
+  <div class="tabla">
+    <table>
+      <tr>
+        <th>#</th><th>Fecha</th><th>Solicita</th><th>Ruta</th><th>Conductor</th><th>Estado</th><th>Valor</th><th></th>
+      </tr>
+      {% for s in viajes %}
+        <tr>
+          <td>{{ s.pk }}</td>
+          <td>{{ s.fecha_hora|date:"d/m/Y H:i" }}</td>
+          <td>{{ s.solicitante.get_full_name|default:s.solicitante.username }}<br>
+              <small>{{ s.empresa_solicitante.nombre|default:"—" }}</small></td>
+          <td>{{ s.punto_origen|default:s.origen }} → {{ s.punto_destino|default:s.destino }}</td>
+          <td>{% if s.conductor %}{{ s.conductor }}<br><small>{{ s.conductor.vehiculo.placa }}</small>{% else %}—{% endif %}</td>
+          <td><span class="estado">{{ s.get_estado_display }}</span></td>
+          <td>{% if s.costo_total %}${{ s.costo_total|floatformat:"0g" }}{% endif %}</td>
+          <td>
+            {% if s.estado in cancelables %}
+              <form class="en-linea" method="post" action="{% url 'cancelar' s.pk %}">
+                {% csrf_token %}<button class="secundario">Cancelar</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8">No hay viajes con esos filtros.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="tarjeta">
+  <h2>Flota</h2>
+  <div class="tabla">
+    <table>
+      <tr><th>Conductor</th><th>Vehículo</th><th>Estado</th><th>Servicios este mes</th></tr>
+      {% for c in flota %}
+        <tr>
+          <td>{{ c }}</td>
+          <td>{{ c.vehiculo|default:"Sin vehículo" }}</td>
+          <td>{% if c.disponible %}En línea{% else %}Fuera de línea{% endif %}</td>
+          <td>{{ c.servicios_mes }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4">No hay conductores registrados.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -3,7 +3,7 @@
 <div class="tarjeta">
   <h2>Asignar solicitud #{{ solicitud.pk }}</h2>
   <p>
-    <strong>{{ solicitud.origen }} → {{ solicitud.destino }}</strong><br>
+    <strong>{{ solicitud.punto_origen|default:solicitud.origen }} → {{ solicitud.punto_destino|default:solicitud.destino }}</strong><br>
     {{ solicitud.fecha_hora|date:"d/m/Y H:i" }} · {{ solicitud.num_pasajeros }} pasajero{{ solicitud.num_pasajeros|pluralize }}
     {% if solicitud.requiere_aire %}· Requiere aire acondicionado{% endif %}
     {% if solicitud.es_emergencia %}· <span class="estado urgente">EMERGENCIA</span>{% endif %}
@@ -12,15 +12,16 @@
     {% csrf_token %}
     {% for c in candidatos %}
       <label class="item" style="display:block">
-        <input type="radio" name="conductor" value="{{ c.pk }}" required>
+        <input type="radio" name="conductor" value="{{ c.pk }}" required {% if forloop.first %}checked{% endif %}>
         <strong>{{ c }}</strong> · {{ c.vehiculo }} · {{ c.vehiculo.capacidad }} puestos
-        {% if c.vehiculo.aire_acondicionado %} · A/A{% endif %}
+        {% if c.vehiculo.aire_acondicionado %} · A/A{% endif %}<br>
+        <small>Servicios este mes: {{ c.servicios_mes }}{% if forloop.first %} · sugerido (el que menos lleva){% endif %}</small>
       </label>
     {% empty %}
       <p>No hay conductores disponibles que cumplan las condiciones.</p>
     {% endfor %}
     {% if candidatos %}<button type="submit">Asignar</button>{% endif %}
   </form>
-  <p><a href="{% url 'panel_despacho' %}">Volver al panel</a></p>
+  <p><a href="{% url 'administracion' %}">Volver a viajes</a></p>
 </div>
 {% endblock %}

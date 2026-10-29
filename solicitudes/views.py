@@ -3,50 +3,95 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from .forms import SolicitudForm
-from .models import Conductor, Solicitud
+from .models import Conductor, Empresa, PerfilUsuario, Solicitud
 
-ESTADOS_COLA = [Solicitud.Estado.PENDIENTE, Solicitud.Estado.APROBADA]
-ESTADOS_ACTIVOS = [
-    Solicitud.Estado.ASIGNADA,
-    Solicitud.Estado.ACEPTADA,
-    Solicitud.Estado.EN_CAMINO,
-    Solicitud.Estado.EN_CURSO,
-]
+Rol = PerfilUsuario.Rol
+Estado = Solicitud.Estado
+
+ESTADOS_COLA = [Estado.PENDIENTE, Estado.APROBADA]
+ESTADOS_ACTIVOS = [Estado.ASIGNADA, Estado.ACEPTADA, Estado.EN_CAMINO, Estado.EN_CURSO]
+ESTADOS_CANCELABLES = ESTADOS_COLA + [Estado.ASIGNADA, Estado.ACEPTADA]
 
 # acción del conductor: (estado en el que debe estar, estado al que pasa)
 TRANSICIONES = {
-    "aceptar": (Solicitud.Estado.ASIGNADA, Solicitud.Estado.ACEPTADA),
-    "rechazar": (Solicitud.Estado.ASIGNADA, Solicitud.Estado.APROBADA),
-    "en_camino": (Solicitud.Estado.ACEPTADA, Solicitud.Estado.EN_CAMINO),
-    "iniciar": (Solicitud.Estado.EN_CAMINO, Solicitud.Estado.EN_CURSO),
-    "finalizar": (Solicitud.Estado.EN_CURSO, Solicitud.Estado.COMPLETADA),
+    "aceptar": (Estado.ASIGNADA, Estado.ACEPTADA),
+    "rechazar": (Estado.ASIGNADA, Estado.APROBADA),
+    "en_camino": (Estado.ACEPTADA, Estado.EN_CAMINO),
+    "iniciar": (Estado.EN_CAMINO, Estado.EN_CURSO),
+    "finalizar": (Estado.EN_CURSO, Estado.COMPLETADA),
 }
 
 
+# ---------------------------------------------------------------- permisos
+
 def rol_de(user):
     if user.is_superuser:
-        return "Administrador"
-    grupo = user.groups.first()
-    return grupo.name if grupo else "Sin rol"
+        return Rol.ADMINISTRADOR
+    perfil = getattr(user, "perfil", None)
+    return perfil.rol if perfil else None
 
 
 def solo_roles(*roles):
-    """Permite el acceso solo a los grupos indicados (y al superusuario)."""
+    """Permite el acceso solo a los roles indicados."""
     def decorador(vista):
         @wraps(vista)
         def envoltura(request, *args, **kwargs):
-            u = request.user
-            if u.is_superuser or u.groups.filter(name__in=roles).exists():
+            if rol_de(request.user) in roles:
                 return vista(request, *args, **kwargs)
             raise PermissionDenied
         return login_required(envoltura)
     return decorador
 
+
+def solicitudes_visibles(user):
+    """Solicitudes que este usuario puede ver, según su rol y su empresa."""
+    base = Solicitud.objects.select_related(
+        "centro_costos", "solicitante", "empresa_solicitante", "empresa_prestadora",
+        "punto_origen", "punto_destino", "conductor__usuario", "conductor__vehiculo",
+    )
+    if user.is_superuser:
+        return base
+
+    rol = rol_de(user)
+    if rol == Rol.CLIENTE:
+        return base.filter(solicitante=user)
+
+    if rol == Rol.ADMINISTRADOR:
+        empresa = user.perfil.empresa
+        if empresa is None:
+            return base.none()
+        if empresa.tipo == Empresa.Tipo.TRANSPORTADORA:
+            # lo suyo, más las solicitudes aún sin transportadora definida
+            return base.filter(
+                Q(empresa_prestadora=empresa) | Q(empresa_prestadora__isnull=True)
+            )
+        return base.filter(empresa_solicitante=empresa)
+
+    return base.none()
+
+
+def flota_visible(user):
+    qs = Conductor.objects.select_related("usuario", "vehiculo")
+    if user.is_superuser:
+        return qs
+    perfil = getattr(user, "perfil", None)
+    empresa = perfil.empresa if perfil else None
+    if empresa is None:
+        return qs.none()
+    if empresa.tipo == Empresa.Tipo.TRANSPORTADORA:
+        return qs.filter(vehiculo__empresa_operadora=empresa)
+    return qs  # una empresa contratante ve la flota, solo lectura
+
+
+# --------------------------------------------------------- conductores
 
 def conductores_libres():
     return (
@@ -67,56 +112,127 @@ def conductores_compatibles(solicitud):
     return qs
 
 
+def con_servicios_del_mes(qs):
+    """Agrega cuántos servicios lleva cada conductor este mes y ordena de menos a más."""
+    inicio = timezone.localdate().replace(day=1)
+    return qs.annotate(
+        servicios_mes=Count(
+            "servicios",
+            filter=Q(servicios__fecha_hora__date__gte=inicio)
+            & ~Q(servicios__estado=Estado.CANCELADA),
+            distinct=True,
+        )
+    ).order_by("servicios_mes", "usuario__first_name", "pk")
+
+
 def perfil_conductor(user):
     return Conductor.objects.filter(usuario=user).select_related("vehiculo").first()
 
 
+def fecha_o_none(texto):
+    try:
+        return parse_date(texto or "")
+    except ValueError:
+        return None
+
+
+# -------------------------------------------------------------- inicio
+
 @login_required
 def inicio(request):
-    return render(request, "solicitudes/inicio.html", {"rol": rol_de(request.user)})
+    rol = rol_de(request.user)
+    if rol == Rol.CLIENTE:
+        return redirect("mis_solicitudes")
+    if rol == Rol.CONDUCTOR:
+        return redirect("conductor_panel")
+    if rol == Rol.ADMINISTRADOR:
+        return redirect("administracion")
+    return render(request, "solicitudes/sin_perfil.html")
 
 
-@login_required
+# ------------------------------------------------------------- cliente
+
+@solo_roles(Rol.CLIENTE, Rol.ADMINISTRADOR)
 def nueva_solicitud(request):
     if request.method == "POST":
-        form = SolicitudForm(request.POST)
+        form = SolicitudForm(request.POST, usuario=request.user)
         if form.is_valid():
-            solicitud = form.save(commit=False)
-            solicitud.solicitante = request.user
-            solicitud.save()
+            form.save()
             messages.success(request, "Solicitud enviada.")
-            return redirect("mis_solicitudes")
+            return redirect("inicio")
     else:
-        form = SolicitudForm()
+        form = SolicitudForm(usuario=request.user)
     return render(request, "solicitudes/nueva.html", {"form": form})
 
 
-@login_required
+@solo_roles(Rol.CLIENTE)
 def mis_solicitudes(request):
-    solicitudes = Solicitud.objects.filter(solicitante=request.user).select_related(
-        "centro_costos", "conductor__usuario"
-    )
-    return render(request, "solicitudes/mis_solicitudes.html", {"solicitudes": solicitudes})
-
-
-@solo_roles("Despachador")
-def panel_despacho(request):
-    cola = (
-        Solicitud.objects.filter(estado__in=ESTADOS_COLA)
-        .select_related("centro_costos", "solicitante")
-        .order_by("-es_emergencia", "fecha_hora")
-    )
     return render(
         request,
-        "solicitudes/panel.html",
-        {"cola": cola, "en_linea": conductores_libres()},
+        "solicitudes/mis_solicitudes.html",
+        {
+            "solicitudes": solicitudes_visibles(request.user),
+            "cancelables": ESTADOS_CANCELABLES,
+        },
     )
 
 
-@solo_roles("Despachador")
+@solo_roles(Rol.CLIENTE, Rol.ADMINISTRADOR)
+@require_POST
+def cancelar(request, pk):
+    solicitud = get_object_or_404(
+        solicitudes_visibles(request.user), pk=pk, estado__in=ESTADOS_CANCELABLES
+    )
+    solicitud.estado = Estado.CANCELADA
+    solicitud.save()
+    messages.success(request, f"Solicitud #{solicitud.pk} cancelada.")
+    return redirect("inicio")
+
+
+# ------------------------------------------------------- administrador
+
+@solo_roles(Rol.ADMINISTRADOR)
+def administracion(request):
+    visibles = solicitudes_visibles(request.user)
+    por_asignar = visibles.filter(estado__in=ESTADOS_COLA).order_by(
+        "-es_emergencia", "fecha_hora"
+    )
+
+    estado = request.GET.get("estado", "")
+    desde = fecha_o_none(request.GET.get("desde"))
+    hasta = fecha_o_none(request.GET.get("hasta"))
+
+    viajes = visibles
+    if estado in Estado.values:
+        viajes = viajes.filter(estado=estado)
+    if desde:
+        viajes = viajes.filter(fecha_hora__date__gte=desde)
+    if hasta:
+        viajes = viajes.filter(fecha_hora__date__lte=hasta)
+
+    return render(
+        request,
+        "solicitudes/administracion.html",
+        {
+            "por_asignar": por_asignar,
+            "viajes": viajes[:100],
+            "flota": con_servicios_del_mes(flota_visible(request.user)),
+            "estados": Estado.choices,
+            "estado": estado,
+            "desde": request.GET.get("desde", ""),
+            "hasta": request.GET.get("hasta", ""),
+            "cancelables": ESTADOS_CANCELABLES,
+        },
+    )
+
+
+@solo_roles(Rol.ADMINISTRADOR)
 def asignar(request, pk):
-    solicitud = get_object_or_404(Solicitud, pk=pk, estado__in=ESTADOS_COLA)
-    candidatos = conductores_compatibles(solicitud)
+    solicitud = get_object_or_404(
+        solicitudes_visibles(request.user), pk=pk, estado__in=ESTADOS_COLA
+    )
+    candidatos = con_servicios_del_mes(conductores_compatibles(solicitud))
+
     if request.method == "POST":
         elegido = request.POST.get("conductor", "")
         conductor = candidatos.filter(pk=elegido).first() if elegido.isdigit() else None
@@ -124,12 +240,15 @@ def asignar(request, pk):
             messages.error(request, "Elige un conductor de la lista.")
         else:
             solicitud.conductor = conductor
-            solicitud.estado = Solicitud.Estado.ASIGNADA
+            solicitud.estado = Estado.ASIGNADA
+            if solicitud.empresa_prestadora is None:
+                solicitud.empresa_prestadora = conductor.vehiculo.empresa_operadora
             solicitud.save()
             messages.success(
                 request, f"Solicitud #{solicitud.pk} asignada a {conductor}."
             )
-            return redirect("panel_despacho")
+            return redirect("administracion")
+
     return render(
         request,
         "solicitudes/asignar.html",
@@ -137,7 +256,9 @@ def asignar(request, pk):
     )
 
 
-@solo_roles("Conductor")
+# ----------------------------------------------------------- conductor
+
+@solo_roles(Rol.CONDUCTOR)
 def conductor_panel(request):
     conductor = perfil_conductor(request.user)
     servicios, historial = [], []
@@ -146,7 +267,7 @@ def conductor_panel(request):
             "centro_costos", "solicitante"
         ).order_by("fecha_hora")
         historial = conductor.servicios.filter(
-            estado=Solicitud.Estado.COMPLETADA
+            estado=Estado.COMPLETADA
         ).order_by("-fecha_hora")[:5]
     return render(
         request,
@@ -155,7 +276,7 @@ def conductor_panel(request):
     )
 
 
-@solo_roles("Conductor")
+@solo_roles(Rol.CONDUCTOR)
 @require_POST
 def conductor_disponibilidad(request):
     conductor = perfil_conductor(request.user)
@@ -178,7 +299,7 @@ def conductor_disponibilidad(request):
     return redirect("conductor_panel")
 
 
-@solo_roles("Conductor")
+@solo_roles(Rol.CONDUCTOR)
 @require_POST
 def conductor_accion(request, pk, accion):
     if accion not in TRANSICIONES:
@@ -193,18 +314,31 @@ def conductor_accion(request, pk, accion):
         messages.error(request, "Esa acción ya no está disponible para este servicio.")
         return redirect("conductor_panel")
 
+    
     if accion == "aceptar":
         minutos = request.POST.get("minutos", "")
         if not (minutos.isdigit() and 1 <= int(minutos) <= 240):
-            messages.error(request, "Indica en cuántos minutos llegas (entre 1 y 240).")
+            messages.error(
+                request,
+                "Indica en cuántos minutos llegas (entre 1 y 240).",
+            )
             return redirect("conductor_panel")
+
         solicitud.minutos_llegada = int(minutos)
 
     if accion == "rechazar":
         solicitud.conductor = None
         solicitud.minutos_llegada = None
 
+    if accion == "finalizar":
+        solicitud.novedades_conductor = (
+            request.POST.get("novedades_conductor", "").strip()
+        )
+
     solicitud.estado = estado_nuevo
     solicitud.save()
-    messages.success(request, f"Servicio #{solicitud.pk}: {solicitud.get_estado_display()}.")
+    messages.success(
+        request,
+        f"Servicio #{solicitud.pk}: {solicitud.get_estado_display()}.",
+    )
     return redirect("conductor_panel")

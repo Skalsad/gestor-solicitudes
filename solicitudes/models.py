@@ -8,8 +8,13 @@ class TipoVehiculo(models.TextChoices):
     BUS = 'bus' , "Bus"
 
 class Empresa(models.Model):
+    class Tipo(models.TextChoices):
+        CONTRATANTE = "contratante", "Contratante (solicita servicios)"
+        TRANSPORTADORA = "transportadora", "Transportadora (presta servicios)"
+
     nombre = models.CharField(max_length=100, unique=True)
     codigo = models.CharField(max_length=20, unique=True)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices, default=Tipo.CONTRATANTE)
     activa = models.BooleanField(default=True)
     creada = models.DateTimeField(auto_now_add=True)
 
@@ -20,6 +25,28 @@ class Empresa(models.Model):
 
     def __str__(self):
         return f"{self.codigo} - {self.nombre}"
+
+
+class PerfilUsuario(models.Model):
+    class Rol(models.TextChoices):
+        CLIENTE = "cliente", "Cliente"
+        CONDUCTOR = "conductor", "Conductor"
+        ADMINISTRADOR = "administrador", "Administrador"
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="perfil"
+    )
+    rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.CLIENTE)
+    empresa = models.ForeignKey(
+        Empresa, on_delete=models.PROTECT, null=True, blank=True, related_name="perfiles"
+    )
+
+    class Meta:
+        verbose_name = "Perfil de usuario"
+        verbose_name_plural = "Perfiles de usuario"
+
+    def __str__(self):
+        return f"{self.usuario} ({self.get_rol_display()})"
 
 class PuntoTarifa(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
@@ -221,6 +248,11 @@ class Solicitud(models.Model):
     es_emergencia = models.BooleanField(default=False)
     motivo = models.CharField(max_length=500, blank=True)
     observaciones = models.CharField(max_length=500, blank=True)
+    novedades_conductor = models.TextField(
+    blank=True,
+    verbose_name="Novedades reportadas por el conductor",
+    help_text="Novedades del recorrido. Dejar vacío si no hubo novedades.",
+    )
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.PENDIENTE)
 
     conductor = models.ForeignKey(Conductor, on_delete=models.SET_NULL, null=True, blank=True, related_name="servicios",)

@@ -63,9 +63,24 @@
           {% csrf_token %}
           <button class="grande">Iniciar servicio</button>
         </form>
+      
       {% elif s.estado == "en_curso" %}
         <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
           {% csrf_token %}
+
+          <label for="novedades-{{ s.pk }}">
+            Novedades del recorrido (opcional)
+          </label>
+
+          <textarea
+            id="novedades-{{ s.pk }}"
+            name="novedades_conductor"
+            rows="4"
+            maxlength="5000"
+            placeholder="Describe cualquier novedad ocurrida durante el servicio. Déjalo vacío si todo salió bien."
+            style="width: 100%; padding: 12px; margin-top: 8px; box-sizing: border-box;"
+          ></textarea>
+
           <button class="grande">Finalizar servicio</button>
         </form>
       {% endif %}
