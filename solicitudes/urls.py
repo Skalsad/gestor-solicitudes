@@ -4,6 +4,14 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path(
+    "informes/pdf/",
+    views.descargar_informe_pdf,
+    name="descargar_informe_pdf",),
+    path(
+    "informes/excel/",
+    views.descargar_informe_excel,
+    name="descargar_informe_excel",),
     path("", views.inicio, name="inicio"),
     path("login/", auth_views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
@@ -21,6 +29,5 @@ urlpatterns = [
     path(
     "notificaciones/<int:pk>/leida/",
     views.marcar_notificacion_leida,
-    name="marcar_notificacion_leida",
-),
+    name="marcar_notificacion_leida",),
 ]
