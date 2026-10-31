@@ -1,88 +1,591 @@
+
 {% extends "base.html" %}
+{% block titulo %}Panel administrativo | Gestor{% endblock %}
 {% block clase %}ancho{% endblock %}
+
 {% block contenido %}
 
-<div class="tarjeta">
-  <h2>Por asignar ({{ por_asignar|length }})</h2>
-  {% for s in por_asignar %}
-    <div class="item">
-      {% if s.es_emergencia %}<span class="estado urgente">EMERGENCIA</span>{% endif %}
-      <strong>{{ s.punto_origen|default:s.origen }} → {{ s.punto_destino|default:s.destino }}</strong>
-      <span class="estado">{{ s.get_estado_display }}</span><br>
-      {{ s.fecha_hora|date:"d/m/Y H:i" }} · {{ s.num_pasajeros }} pasajero{{ s.num_pasajeros|pluralize }}
-      {% if s.requiere_aire %} · Aire acondicionado{% endif %}<br>
-      {{ s.solicitante.get_full_name|default:s.solicitante.username }}
-      {% if s.empresa_solicitante %} · {{ s.empresa_solicitante.nombre }}{% endif %}
-      {% if s.costo_total %} · ${{ s.costo_total|floatformat:"0g" }}{% endif %}<br><br>
-      <a class="boton" href="{% url 'asignar' s.pk %}">Asignar</a>
-      <form class="en-linea" method="post" action="{% url 'cancelar' s.pk %}">
-        {% csrf_token %}<button class="secundario">Cancelar</button>
-      </form>
+<style>
+  .panel-encabezado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 24px;
+  }
+
+  .panel-encabezado h1 {
+    margin: 0 0 4px;
+    font-size: 26px;
+  }
+
+  .panel-subtitulo {
+    color: #64748b;
+    margin: 0;
+  }
+
+  .indicadores {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 24px;
+  }
+
+  .indicador {
+    background: white;
+    padding: 21px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(15,23,42,.04);
+  }
+
+  .indicador-superior {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .indicador-numero {
+    display: block;
+    font-size: 30px;
+    font-weight: 800;
+    color: #101d35;
+    margin-top: 12px;
+  }
+
+  .indicador-icono {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 20px;
+  }
+
+  .seccion-encabezado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 17px;
+  }
+
+  .seccion-encabezado h2 {
+    margin: 0;
+  }
+
+  .contador {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-radius: 20px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .solicitud-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 17px;
+    margin-bottom: 12px;
+    transition: border .2s;
+  }
+
+  .solicitud-card:hover {
+    border-color: #93b4f8;
+  }
+
+  .solicitud-ruta {
+    font-size: 16px;
+    font-weight: 750;
+    color: #17243b;
+    margin: 9px 0;
+  }
+
+  .solicitud-detalles {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.9;
+  }
+
+  .solicitud-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 15px;
+  }
+
+  .form-filtros {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .form-filtros label {
+    display: block;
+    font-size: 12px;
+    margin-bottom: 3px;
+  }
+
+  .form-filtros input,
+  .form-filtros select {
+    margin-bottom: 0;
+  }
+
+  .tabla td small {
+    color: #64748b;
+  }
+
+  .notificacion {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    margin-bottom: 10px;
+  }
+
+  .notificacion.no-leida {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+  }
+
+  .notificacion p {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .notificacion small {
+    color: #64748b;
+  }
+
+  .estado-disponible {
+    color: #15803d;
+    font-weight: 700;
+  }
+
+  .estado-ocupado {
+    color: #64748b;
+    font-weight: 700;
+  }
+
+  .sin-datos {
+    color: #64748b;
+    text-align: center;
+    padding: 25px 10px;
+  }
+
+  @media(max-width: 760px) {
+    .indicadores {
+      grid-template-columns: 1fr;
+      gap: 11px;
+    }
+
+    .indicador {
+      padding: 16px;
+    }
+
+    .indicador-numero {
+      font-size: 25px;
+    }
+
+    .form-filtros {
+      grid-template-columns: 1fr;
+    }
+
+    .panel-encabezado h1 {
+      font-size: 22px;
+    }
+
+    .notificacion {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .solicitud-ruta {
+      font-size: 15px;
+    }
+  }
+</style>
+
+<!-- ENCABEZADO -->
+
+<div class="panel-encabezado">
+  <div>
+    <h1>Panel administrativo</h1>
+    <p class="panel-subtitulo">
+      Bienvenido al centro de control de transporte.
+    </p>
+  </div>
+  <a class="boton" href="{% url 'nueva_solicitud' %}">
+    + Nuevo viaje
+  </a>
+</div>
+
+<!-- INDICADORES -->
+
+<div class="indicadores">
+
+  <div class="indicador">
+    <div class="indicador-superior">
+      Solicitudes por asignar
+      <span class="indicador-icono">◷</span>
     </div>
+    <span class="indicador-numero">{{ por_asignar|length }}</span>
+  </div>
+
+  <div class="indicador">
+    <div class="indicador-superior">
+      Conductores registrados
+      <span class="indicador-icono">♙</span>
+    </div>
+    <span class="indicador-numero">{{ flota|length }}</span>
+  </div>
+
+  <div class="indicador">
+    <div class="indicador-superior">
+      Viajes en resultados
+      <span class="indicador-icono">▤</span>
+    </div>
+    <span class="indicador-numero">{{ viajes|length }}</span>
+  </div>
+
+</div>
+
+<!-- NOTIFICACIONES -->
+
+<div class="tarjeta">
+
+  <div class="seccion-encabezado">
+    <h2>Notificaciones del sistema</h2>
+  </div>
+
+  {% for n in notificaciones %}
+
+    <div class="notificacion {% if not n.leida %}no-leida{% endif %}">
+
+      <div>
+        <p><strong>{{ n.mensaje }}</strong></p>
+        <small>
+          Solicitud #{{ n.solicitud_id }} ·
+          {{ n.creada|date:"d/m/Y H:i" }}
+        </small>
+        {% if n.leida %}
+          <br><span class="estado">Leída</span>
+        {% else %}
+          <br><span class="estado" style="background:#dbeafe;color:#1d4ed8;">Nueva</span>
+        {% endif %}
+      </div>
+
+      {% if not n.leida %}
+        <form method="post"
+              action="{% url 'marcar_notificacion_leida' n.pk %}">
+          {% csrf_token %}
+          <button type="submit">Marcar como leída</button>
+        </form>
+      {% endif %}
+
+    </div>
+
   {% empty %}
-    <p>No hay solicitudes por asignar.</p>
+
+    <p class="sin-datos">
+      No tienes notificaciones pendientes.
+    </p>
+
   {% endfor %}
+
 </div>
 
+<!-- SOLICITUDES POR ASIGNAR -->
+
 <div class="tarjeta">
-  <h2>Viajes</h2>
-  <form method="get">
-    <select name="estado">
-      <option value="">Todos los estados</option>
-      {% for valor, nombre in estados %}
-        <option value="{{ valor }}" {% if valor == estado %}selected{% endif %}>{{ nombre }}</option>
-      {% endfor %}
-    </select>
-    <input type="date" name="desde" value="{{ desde }}">
-    <input type="date" name="hasta" value="{{ hasta }}">
-    <button type="submit">Filtrar</button>
+
+  <div class="seccion-encabezado">
+    <h2>Solicitudes por asignar</h2>
+    <span class="contador">{{ por_asignar|length }} solicitudes</span>
+  </div>
+
+  {% for s in por_asignar %}
+
+    <div class="solicitud-card">
+
+      {% if s.es_emergencia %}
+        <span class="estado urgente">EMERGENCIA</span>
+      {% endif %}
+
+      <span class="estado">{{ s.get_estado_display }}</span>
+
+      <div class="solicitud-ruta">
+        {{ s.punto_origen|default:s.origen }}
+        → 
+        {{ s.punto_destino|default:s.destino }}
+      </div>
+
+      <div class="solicitud-detalles">
+
+        <strong>Fecha:</strong>
+        {{ s.fecha_hora|date:"d/m/Y H:i" }}<br>
+
+        <strong>Solicitante:</strong>
+        {{ s.solicitante.get_full_name|default:s.solicitante.username }}<br>
+
+        <strong>Pasajeros:</strong>
+        {{ s.num_pasajeros }}
+
+        {% if s.requiere_aire %}
+          · Aire acondicionado
+        {% endif %}
+
+        <br>
+
+        {% if s.empresa_solicitante %}
+          <strong>Empresa:</strong>
+          {{ s.empresa_solicitante.nombre }}<br>
+        {% endif %}
+
+        {% if s.costo_total %}
+          <strong>Valor:</strong>
+          ${{ s.costo_total|floatformat:"0g" }}
+        {% endif %}
+
+      </div>
+
+      <div class="solicitud-acciones">
+
+        <a class="boton" href="{% url 'asignar' s.pk %}">
+          Gestionar asignación
+        </a>
+
+        <form class="en-linea"
+              method="post"
+              action="{% url 'cancelar' s.pk %}">
+          {% csrf_token %}
+          <button class="secundario" type="submit">
+            Cancelar
+          </button>
+        </form>
+
+      </div>
+
+    </div>
+
+  {% empty %}
+
+    <p class="sin-datos">
+      No hay solicitudes pendientes de asignación.
+    </p>
+
+  {% endfor %}
+
+</div>
+
+<!-- HISTORIAL DE VIAJES -->
+
+<div class="tarjeta">
+
+  <div class="seccion-encabezado">
+    <h2>Gestión de viajes</h2>
+  </div>
+
+  <form method="get" class="form-filtros">
+
+    <div>
+      <label>Estado</label>
+      <select name="estado">
+        <option value="">Todos los estados</option>
+        {% for valor, nombre in estados %}
+          <option value="{{ valor }}"
+            {% if valor == estado %}selected{% endif %}>
+            {{ nombre }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label>Desde</label>
+      <input type="date" name="desde" value="{{ desde }}">
+    </div>
+
+    <div>
+      <label>Hasta</label>
+      <input type="date" name="hasta" value="{{ hasta }}">
+    </div>
+
+    <div>
+      <button type="submit">Filtrar</button>
+    </div>
+
   </form>
-  <div class="tabla">
+
+  <div class="tabla" style="margin-top:22px;">
+
     <table>
-      <tr>
-        <th>#</th><th>Fecha</th><th>Solicita</th><th>Ruta</th><th>Conductor</th><th>Estado</th><th>Valor</th><th></th>
-      </tr>
-      {% for s in viajes %}
+
+      <thead>
         <tr>
-          <td>{{ s.pk }}</td>
-          <td>{{ s.fecha_hora|date:"d/m/Y H:i" }}</td>
-          <td>{{ s.solicitante.get_full_name|default:s.solicitante.username }}<br>
-              <small>{{ s.empresa_solicitante.nombre|default:"—" }}</small></td>
-          <td>{{ s.punto_origen|default:s.origen }} → {{ s.punto_destino|default:s.destino }}</td>
-          <td>{% if s.conductor %}{{ s.conductor }}<br><small>{{ s.conductor.vehiculo.placa }}</small>{% else %}—{% endif %}</td>
-          <td><span class="estado">{{ s.get_estado_display }}</span></td>
-          <td>{% if s.costo_total %}${{ s.costo_total|floatformat:"0g" }}{% endif %}</td>
-          <td>
-            {% if s.estado in cancelables %}
-              <form class="en-linea" method="post" action="{% url 'cancelar' s.pk %}">
-                {% csrf_token %}<button class="secundario">Cancelar</button>
-              </form>
-            {% endif %}
-          </td>
+          <th>#</th>
+          <th>Fecha</th>
+          <th>Solicitante</th>
+          <th>Ruta</th>
+          <th>Conductor</th>
+          <th>Estado</th>
+          <th>Valor</th>
+          <th>Acciones</th>
         </tr>
-      {% empty %}
-        <tr><td colspan="8">No hay viajes con esos filtros.</td></tr>
-      {% endfor %}
+      </thead>
+
+      <tbody>
+
+        {% for s in viajes %}
+
+          <tr>
+
+            <td>{{ s.pk }}</td>
+
+            <td>{{ s.fecha_hora|date:"d/m/Y H:i" }}</td>
+
+            <td>
+              {{ s.solicitante.get_full_name|default:s.solicitante.username }}
+              <br>
+              <small>{{ s.empresa_solicitante.nombre|default:"—" }}</small>
+            </td>
+
+            <td>
+              {{ s.punto_origen|default:s.origen }}
+              → {{ s.punto_destino|default:s.destino }}
+            </td>
+
+            <td>
+              {% if s.conductor %}
+                {{ s.conductor }}
+                <br>
+                <small>{{ s.conductor.vehiculo.placa }}</small>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+
+            <td>
+              <span class="estado">{{ s.get_estado_display }}</span>
+            </td>
+
+            <td>
+              {% if s.costo_total %}
+                ${{ s.costo_total|floatformat:"0g" }}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+
+            <td>
+              {% if s.estado in cancelables %}
+                <form class="en-linea"
+                      method="post"
+                      action="{% url 'cancelar' s.pk %}">
+                  {% csrf_token %}
+                  <button class="secundario" type="submit">
+                    Cancelar
+                  </button>
+                </form>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+
+          </tr>
+
+        {% empty %}
+
+          <tr>
+            <td colspan="8" class="sin-datos">
+              No hay viajes con esos filtros.
+            </td>
+          </tr>
+
+        {% endfor %}
+
+      </tbody>
+
     </table>
+
   </div>
+
 </div>
 
+<!-- FLOTA -->
+
 <div class="tarjeta">
-  <h2>Flota</h2>
-  <div class="tabla">
-    <table>
-      <tr><th>Conductor</th><th>Vehículo</th><th>Estado</th><th>Servicios este mes</th></tr>
-      {% for c in flota %}
-        <tr>
-          <td>{{ c }}</td>
-          <td>{{ c.vehiculo|default:"Sin vehículo" }}</td>
-          <td>{% if c.disponible %}En línea{% else %}Fuera de línea{% endif %}</td>
-          <td>{{ c.servicios_mes }}</td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="4">No hay conductores registrados.</td></tr>
-      {% endfor %}
-    </table>
+
+  <div class="seccion-encabezado">
+    <h2>Control de flota</h2>
+    <span class="contador">{{ flota|length }} conductores</span>
   </div>
+
+  <div class="tabla">
+
+    <table>
+
+      <thead>
+        <tr>
+          <th>Conductor</th>
+          <th>Vehículo</th>
+          <th>Disponibilidad</th>
+          <th>Servicios este mes</th>
+        </tr>
+      </thead>
+
+      <tbody>
+
+        {% for c in flota %}
+
+          <tr>
+
+            <td>{{ c }}</td>
+
+            <td>
+              {{ c.vehiculo|default:"Sin vehículo" }}
+            </td>
+
+            <td>
+              {% if c.disponible %}
+                <span class="estado-disponible">● En línea</span>
+              {% else %}
+                <span class="estado-ocupado">● Fuera de línea</span>
+              {% endif %}
+            </td>
+
+            <td>{{ c.servicios_mes }}</td>
+
+          </tr>
+
+        {% empty %}
+
+          <tr>
+            <td colspan="4" class="sin-datos">
+              No hay conductores registrados.
+            </td>
+          </tr>
+
+        {% endfor %}
+
+      </tbody>
+
+    </table>
+
+  </div>
+
 </div>
+
 {% endblock %}
