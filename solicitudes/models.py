@@ -311,6 +311,14 @@ class Solicitud(models.Model):
 
     minutos_llegada = models.PositiveBigIntegerField(null=True, blank=True)
 
+    # Registro cronológico del servicio
+    asignada_en = models.DateTimeField(null=True, blank=True)
+    aceptada_en = models.DateTimeField(null=True, blank=True)
+    en_camino_en = models.DateTimeField(null=True, blank=True)
+    llegada_en = models.DateTimeField(null=True, blank=True)
+    iniciada_en = models.DateTimeField(null=True, blank=True)
+    finalizada_en = models.DateTimeField(null=True, blank=True)
+
     creada = models.DateTimeField(auto_now_add=True)
 
     actualizada = models.DateTimeField(auto_now=True)

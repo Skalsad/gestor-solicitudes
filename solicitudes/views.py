@@ -37,6 +37,7 @@ TRANSICIONES = {
     "aceptar": (Estado.ASIGNADA, Estado.ACEPTADA),
     "rechazar": (Estado.ASIGNADA, Estado.APROBADA),
     "en_camino": (Estado.ACEPTADA, Estado.EN_CAMINO),
+    "llegue": (Estado.EN_CAMINO, Estado.EN_CAMINO),
     "iniciar": (Estado.EN_CAMINO, Estado.EN_CURSO),
     "finalizar": (Estado.EN_CURSO, Estado.COMPLETADA),
 }
@@ -357,6 +358,14 @@ def asignar(request, pk):
                 solicitud.estado = Estado.ASIGNADA
                 solicitud.minutos_llegada = None
 
+                ahora = timezone.now()
+                solicitud.asignada_en = ahora
+                solicitud.aceptada_en = None
+                solicitud.en_camino_en = None
+                solicitud.llegada_en = None
+                solicitud.iniciada_en = None
+                solicitud.finalizada_en = None
+
                 if solicitud.empresa_prestadora_id is None:
                     solicitud.empresa_prestadora = (
                         conductor.vehiculo.empresa_operadora
@@ -425,7 +434,6 @@ def conductor_disponibilidad(request):
     return redirect("conductor_panel")
 
 
-
 @solo_roles(Rol.CONDUCTOR)
 @require_POST
 def conductor_accion(request, pk, accion):
@@ -451,8 +459,12 @@ def conductor_accion(request, pk, accion):
         )
         return redirect("conductor_panel")
 
+    ahora = timezone.now()
     oferta = None
 
+    # ---------------------------------------------------------
+    # Aceptar o rechazar oferta
+    # ---------------------------------------------------------
     if accion in ("aceptar", "rechazar"):
         oferta = (
             OfertaConductor.objects.filter(
@@ -464,15 +476,20 @@ def conductor_accion(request, pk, accion):
             .first()
         )
 
-        # Una oferta vencida no se puede aceptar ni rechazar
-        # como si todavía estuviera vigente.
-        if oferta and oferta.vence_en <= timezone.now():
+        if oferta and oferta.vence_en <= ahora:
             oferta.estado = OfertaConductor.Estado.VENCIDA
-            oferta.respondida_en = timezone.now()
+            oferta.respondida_en = ahora
             oferta.save(update_fields=["estado", "respondida_en"])
 
             solicitud.conductor = None
+            solicitud.minutos_espera = 0
             solicitud.minutos_llegada = None
+            solicitud.asignada_en = None
+            solicitud.aceptada_en = None
+            solicitud.en_camino_en = None
+            solicitud.llegada_en = None
+            solicitud.iniciada_en = None
+            solicitud.finalizada_en = None
             solicitud.estado = Estado.APROBADA
             solicitud.save()
 
@@ -495,23 +512,83 @@ def conductor_accion(request, pk, accion):
             return redirect("conductor_panel")
 
         solicitud.minutos_llegada = int(minutos)
+        solicitud.aceptada_en = ahora
 
         if oferta:
             oferta.estado = OfertaConductor.Estado.ACEPTADA
-            oferta.respondida_en = timezone.now()
+            oferta.respondida_en = ahora
             oferta.save(update_fields=["estado", "respondida_en"])
 
     elif accion == "rechazar":
         if oferta:
             oferta.estado = OfertaConductor.Estado.RECHAZADA
-            oferta.respondida_en = timezone.now()
+            oferta.respondida_en = ahora
             oferta.save(update_fields=["estado", "respondida_en"])
 
         solicitud.conductor = None
         solicitud.minutos_llegada = None
+        solicitud.asignada_en = None
+        solicitud.aceptada_en = None
+        solicitud.en_camino_en = None
+        solicitud.llegada_en = None
+        solicitud.iniciada_en = None
+        solicitud.finalizada_en = None
         solicitud.estado = Estado.APROBADA
 
+    # ---------------------------------------------------------
+    # Salida hacia el punto de recogida
+    # ---------------------------------------------------------
+    elif accion == "en_camino":
+        solicitud.en_camino_en = ahora
+
+    # ---------------------------------------------------------
+    # Llegada al punto: comienza el cronómetro de espera
+    # ---------------------------------------------------------
+    elif accion == "llegue":
+        if solicitud.llegada_en is not None:
+            messages.error(
+                request,
+                "La llegada ya fue registrada.",
+            )
+            return redirect("conductor_panel")
+
+        solicitud.llegada_en = ahora
+
+    # ---------------------------------------------------------
+    # Inicio del recorrido: termina espera e inicia recorrido
+    # ---------------------------------------------------------
+    elif accion == "iniciar":
+        if solicitud.llegada_en is None:
+            messages.error(
+                request,
+                "Primero debes registrar tu llegada al punto de recogida.",
+            )
+            return redirect("conductor_panel")
+
+        solicitud.iniciada_en = ahora
+
+        # Calcular el tiempo real de espera en minutos.
+        segundos_espera = (
+            solicitud.iniciada_en - solicitud.llegada_en
+        ).total_seconds()
+
+        solicitud.minutos_espera = max(
+            0,
+            round(segundos_espera / 60),
+        )
+
+    # ---------------------------------------------------------
+    # Finalización del recorrido
+    # ---------------------------------------------------------
     elif accion == "finalizar":
+        if solicitud.iniciada_en is None:
+            messages.error(
+                request,
+                "No se puede finalizar un recorrido que no ha comenzado.",
+            )
+            return redirect("conductor_panel")
+
+        solicitud.finalizada_en = ahora
         solicitud.novedades_conductor = (
             request.POST.get("novedades_conductor", "").strip()
         )
@@ -528,4 +605,3 @@ def conductor_accion(request, pk, accion):
     )
 
     return redirect("conductor_panel")
-

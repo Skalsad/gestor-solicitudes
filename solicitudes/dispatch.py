@@ -219,8 +219,21 @@ def crear_siguiente_oferta(solicitud_id, duracion_segundos=60):
             vence_en=vence_en,
         )
 
+    
     solicitud.conductor = conductor
     solicitud.estado = Solicitud.Estado.ASIGNADA
+
+    # Registrar el momento de la asignación automática.
+    solicitud.asignada_en = ahora
+
+    # Limpiar tiempos de un intento o conductor anterior.
+    solicitud.aceptada_en = None
+    solicitud.en_camino_en = None
+    solicitud.llegada_en = None
+    solicitud.iniciada_en = None
+    solicitud.finalizada_en = None
+    solicitud.minutos_llegada = None
+    solicitud.minutos_espera = 0
 
     if solicitud.empresa_prestadora_id is None:
         solicitud.empresa_prestadora = conductor.vehiculo.empresa_operadora
@@ -230,8 +243,17 @@ def crear_siguiente_oferta(solicitud_id, duracion_segundos=60):
             "conductor",
             "estado",
             "empresa_prestadora",
+            "asignada_en",
+            "aceptada_en",
+            "en_camino_en",
+            "llegada_en",
+            "iniciada_en",
+            "finalizada_en",
+            "minutos_llegada",
+            "minutos_espera",
             "actualizada",
         ]
     )
+
 
     return oferta
