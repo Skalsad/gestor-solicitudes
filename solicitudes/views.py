@@ -619,11 +619,12 @@ def conductor_accion(request, pk, accion):
 
     return redirect("conductor_panel")
 
+
 @login_required
-def descargar_informe_excel(request):
+def centro_informes(request):
     perfil = getattr(request.user, "perfil", None)
 
-    if not (
+    autorizado = (
         request.user.is_superuser
         or (
             perfil
@@ -634,14 +635,25 @@ def descargar_informe_excel(request):
                 "900703910-1",
             )
         )
-    ):
+    )
+
+    if not autorizado:
         return HttpResponse(
-            "No tienes permiso para descargar estos informes.",
+            "No tienes permiso para consultar estos informes.",
             status=403,
         )
 
-    fecha_inicio = parse_date(request.GET.get("fecha_inicio", ""))
-    fecha_fin = parse_date(request.GET.get("fecha_fin", ""))
+    fecha_inicio_texto = request.GET.get("fecha_inicio", "")
+    fecha_fin_texto = request.GET.get("fecha_fin", "")
+
+    fecha_inicio = parse_date(fecha_inicio_texto) if fecha_inicio_texto else None
+    fecha_fin = parse_date(fecha_fin_texto) if fecha_fin_texto else None
+
+    if fecha_inicio_texto and not fecha_inicio:
+        return HttpResponse("La fecha inicial no es válida.", status=400)
+
+    if fecha_fin_texto and not fecha_fin:
+        return HttpResponse("La fecha final no es válida.", status=400)
 
     if fecha_inicio and fecha_fin and fecha_inicio > fecha_fin:
         return HttpResponse(
@@ -654,23 +666,17 @@ def descargar_informe_excel(request):
         fecha_fin=fecha_fin,
     )
 
-    archivo = generar_excel(servicios)
+    resumen = obtener_resumen(servicios)
 
-    nombre_archivo = "informe_servicios_TQ_ALOHA.xlsx"
-
-    response = HttpResponse(
-        archivo.getvalue(),
-        content_type=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
-        ),
+    return render(
+        request,
+        "solicitudes/reportes.html",
+        {
+            "resumen": resumen,
+            "fecha_inicio": fecha_inicio_texto,
+            "fecha_fin": fecha_fin_texto,
+        },
     )
-
-    response["Content-Disposition"] = (
-        f'attachment; filename="{nombre_archivo}"'
-    )
-
-    return response
 
 @login_required
 def descargar_informe_pdf(request):
@@ -718,6 +724,74 @@ def descargar_informe_pdf(request):
 
     response["Content-Disposition"] = (
         'attachment; filename="informe_servicios_TQ_ALOHA.pdf"'
+    )
+
+    return response
+
+@login_required
+def descargar_informe_excel(request):
+    perfil = getattr(request.user, "perfil", None)
+
+    autorizado = (
+        request.user.is_superuser
+        or (
+            perfil
+            and perfil.rol == "administrador"
+            and perfil.empresa
+            and perfil.empresa.codigo in (
+                "890300466-5",
+                "900703910-1",
+            )
+        )
+    )
+
+    if not autorizado:
+        return HttpResponse(
+            "No tienes permiso para descargar estos informes.",
+            status=403,
+        )
+
+    fecha_inicio_texto = request.GET.get("fecha_inicio", "")
+    fecha_fin_texto = request.GET.get("fecha_fin", "")
+
+    fecha_inicio = (
+        parse_date(fecha_inicio_texto)
+        if fecha_inicio_texto else None
+    )
+    fecha_fin = (
+        parse_date(fecha_fin_texto)
+        if fecha_fin_texto else None
+    )
+
+    if fecha_inicio_texto and not fecha_inicio:
+        return HttpResponse("La fecha inicial no es válida.", status=400)
+
+    if fecha_fin_texto and not fecha_fin:
+        return HttpResponse("La fecha final no es válida.", status=400)
+
+    if fecha_inicio and fecha_fin and fecha_inicio > fecha_fin:
+        return HttpResponse(
+            "La fecha inicial no puede ser posterior a la fecha final.",
+            status=400,
+        )
+
+    servicios = obtener_servicios_compartidos(
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+    )
+
+    archivo = generar_excel(servicios)
+
+    response = HttpResponse(
+        archivo.getvalue(),
+        content_type=(
+            "application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet"
+        ),
+    )
+
+    response["Content-Disposition"] = (
+        'attachment; filename="informe_servicios_TQ_ALOHA.xlsx"'
     )
 
     return response

@@ -1,0 +1,279 @@
+
+{% extends "base.html" %}
+
+{% block titulo %}Centro de informes | Gestor{% endblock %}
+{% block clase %}ancho{% endblock %}
+
+{% block contenido %}
+<style>
+    .reportes-encabezado {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .reportes-encabezado h1 {
+        margin: 0 0 6px;
+        color: var(--azul-oscuro);
+    }
+
+    .reportes-encabezado p {
+        margin: 0;
+        color: var(--texto-secundario);
+    }
+
+    .filtros-reportes {
+        display: flex;
+        align-items: end;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 24px;
+    }
+
+    .filtros-reportes .campo {
+        flex: 1;
+        min-width: 180px;
+    }
+
+    .filtros-reportes label {
+        display: block;
+        margin-bottom: 6px;
+        font-weight: 600;
+    }
+
+    .filtros-reportes input {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .acciones-reportes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .indicadores-reportes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .indicador-reporte {
+        background: white;
+        border: 1px solid var(--borde);
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(16, 29, 53, .04);
+    }
+
+    .indicador-reporte span {
+        display: block;
+        color: var(--texto-secundario);
+        font-size: 14px;
+        margin-bottom: 9px;
+    }
+
+    .indicador-reporte strong {
+        display: block;
+        color: var(--azul-oscuro);
+        font-size: 27px;
+    }
+
+    .seccion-reporte {
+        margin-bottom: 24px;
+    }
+
+    .seccion-reporte h2 {
+        color: var(--azul-oscuro);
+        font-size: 19px;
+        margin: 0 0 16px;
+    }
+
+    .facturacion-reporte {
+        background: var(--azul-oscuro);
+        color: white;
+        border-radius: 12px;
+        padding: 24px;
+    }
+
+    .facturacion-reporte span {
+        display: block;
+        opacity: .8;
+        margin-bottom: 8px;
+    }
+
+    .facturacion-reporte strong {
+        font-size: 30px;
+    }
+
+    .nota-reporte {
+        color: var(--texto-secundario);
+        font-size: 13px;
+        margin-top: 12px;
+    }
+
+    @media (max-width: 600px) {
+        .filtros-reportes {
+            display: block;
+        }
+
+        .filtros-reportes .campo {
+            margin-bottom: 12px;
+        }
+
+        .acciones-reportes a,
+        .acciones-reportes button {
+            width: 100%;
+            text-align: center;
+        }
+    }
+</style>
+
+<div class="reportes-encabezado">
+    <div>
+        <h1>Centro de informes</h1>
+        <p>Consulta y descarga los informes de servicios entre TecnoQuímicas y ALOHA.</p>
+    </div>
+</div>
+
+<div class="tarjeta">
+    <h2>Filtrar servicios</h2>
+
+    <form method="get" class="filtros-reportes">
+        <div class="campo">
+            <label for="fecha_inicio">Fecha inicial</label>
+            <input
+                type="date"
+                id="fecha_inicio"
+                name="fecha_inicio"
+                value="{{ fecha_inicio }}"
+            >
+        </div>
+
+        <div class="campo">
+            <label for="fecha_fin">Fecha final</label>
+            <input
+                type="date"
+                id="fecha_fin"
+                name="fecha_fin"
+                value="{{ fecha_fin }}"
+            >
+        </div>
+
+        <div class="acciones-reportes">
+            <button type="submit" class="boton">
+                Aplicar filtros
+            </button>
+            <a href="{% url 'centro_informes' %}" class="boton boton-secundario">
+                Limpiar
+            </a>
+        </div>
+    </form>
+
+    <div class="acciones-reportes">
+        <a
+            href="{% url 'descargar_informe_pdf' %}?fecha_inicio={{ fecha_inicio|urlencode }}&fecha_fin={{ fecha_fin|urlencode }}"
+            class="boton"
+        >
+            Descargar PDF
+        </a>
+
+        <a
+            href="{% url 'descargar_informe_excel' %}?fecha_inicio={{ fecha_inicio|urlencode }}&fecha_fin={{ fecha_fin|urlencode }}"
+            class="boton"
+        >
+            Descargar Excel
+        </a>
+    </div>
+</div>
+
+<div class="seccion-reporte">
+    <h2>Resumen de servicios</h2>
+
+    <div class="indicadores-reportes">
+        <div class="indicador-reporte">
+            <span>Total de servicios</span>
+            <strong>{{ resumen.total_servicios }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Completados</span>
+            <strong>{{ resumen.completados }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Pendientes</span>
+            <strong>{{ resumen.pendientes }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Cancelados</span>
+            <strong>{{ resumen.cancelados }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Servicios con novedad</span>
+            <strong>{{ resumen.con_novedad }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Servicios sin novedad</span>
+            <strong>{{ resumen.sin_novedad }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Conductores participantes</span>
+            <strong>{{ resumen.conductores }}</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Porcentaje completado</span>
+            <strong>{{ resumen.porcentaje_completado|floatformat:1 }}%</strong>
+        </div>
+    </div>
+</div>
+
+<div class="seccion-reporte">
+    <div class="facturacion-reporte">
+        <span>Total facturable de servicios completados</span>
+        <strong>
+            ${{ resumen.total_facturable|floatformat:0 }}
+            COP
+        </strong>
+        <div class="nota-reporte">
+            Solo incluye servicios completados con un costo registrado.
+            Los servicios pendientes y cancelados no se incluyen.
+        </div>
+    </div>
+</div>
+
+<div class="tarjeta">
+    <h2>Indicadores de tiempos</h2>
+
+    <div class="indicadores-reportes">
+        <div class="indicador-reporte">
+            <span>Tiempo promedio de respuesta</span>
+            <strong>{{ resumen.promedio_respuesta|floatformat:1 }} min</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Tiempo promedio de finalización</span>
+            <strong>{{ resumen.promedio_finalizacion|floatformat:1 }} min</strong>
+        </div>
+
+        <div class="indicador-reporte">
+            <span>Promedio de servicios por conductor</span>
+            <strong>{{ resumen.promedio_servicios_conductor|floatformat:1 }}</strong>
+        </div>
+    </div>
+    <p class="nota-reporte">
+        Los tiempos se expresan en minutos y se calculan con los registros
+        disponibles en cada servicio.
+    </p>
+</div>
+
+{% endblock %}

@@ -5,6 +5,10 @@ from . import views
 
 urlpatterns = [
     path(
+    "informes/",
+    views.centro_informes,
+    name="centro_informes",),
+    path(
     "informes/pdf/",
     views.descargar_informe_pdf,
     name="descargar_informe_pdf",),
