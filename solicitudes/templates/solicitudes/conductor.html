@@ -167,6 +167,30 @@
     border-bottom: 0;
   }
 
+    .conductor-panel .cronometro {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .conductor-panel .cronometro strong {
+    display: block;
+    color: #1e40af;
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+
+  .conductor-panel .cronometro-tiempo {
+    color: #1e3a8a;
+    font-size: 30px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+  }
+
   @media (max-width: 640px) {
     .conductor-panel .perfil-conductor {
       grid-template-columns: 1fr;
@@ -301,13 +325,68 @@
               <button class="boton-grande">Salí hacia el origen</button>
             </form>
 
-          {% elif s.estado == "en_camino" %}
-            <form method="post" action="{% url 'conductor_accion' s.pk 'iniciar' %}">
-              {% csrf_token %}
-              <button class="boton-grande">Iniciar servicio</button>
-            </form>
+                    {% elif s.estado == "en_camino" %}
+
+            {% if not s.llegada_en %}
+              <div class="detalle">
+                <strong>Estado del servicio</strong>
+                Te encuentras en camino hacia el punto de recogida.
+              </div>
+
+              <form method="post" action="{% url 'conductor_accion' s.pk 'llegue' %}">
+                {% csrf_token %}
+                <button class="boton-grande">
+                  Llegué al punto de recogida
+                </button>
+              </form>
+
+            {% else %}
+              <div class="cronometro">
+                <strong>Tiempo de espera en el punto de recogida</strong>
+                <div
+                  class="cronometro-tiempo"
+                  data-cronometro
+                  data-inicio="{{ s.llegada_en|date:'c' }}"
+                >00:00:00</div>
+              </div>
+
+              <form method="post" action="{% url 'conductor_accion' s.pk 'iniciar' %}">
+                {% csrf_token %}
+                <button class="boton-grande">
+                  Iniciar recorrido
+                </button>
+              </form>
+            {% endif %}
 
           {% elif s.estado == "en_curso" %}
+
+            <div class="cronometro">
+              <strong>Tiempo transcurrido del recorrido</strong>
+              <div
+                class="cronometro-tiempo"
+                data-cronometro
+                data-inicio="{{ s.iniciada_en|date:'c' }}"
+              >00:00:00</div>
+            </div>
+
+            <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
+              {% csrf_token %}
+              <label for="novedades-{{ s.pk }}">
+                Novedades del recorrido (opcional)
+              </label>
+
+              <textarea
+                id="novedades-{{ s.pk }}"
+                name="novedades_conductor"
+                rows="4"
+                maxlength="5000"
+                placeholder="Describe cualquier novedad ocurrida durante el servicio. Déjalo vacío si todo salió bien."
+              ></textarea>
+
+              <button class="boton-grande">
+                Finalizar servicio
+              </button>
+            </form>
             <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
               {% csrf_token %}
               <label for="novedades-{{ s.pk }}">Novedades del recorrido (opcional)</label>
@@ -344,4 +423,41 @@
 
   {% endif %}
 </div>
+
+<script>
+  function actualizarCronometros() {
+    const cronometros = document.querySelectorAll("[data-cronometro]");
+
+    cronometros.forEach(function (cronometro) {
+      const inicio = new Date(
+        cronometro.dataset.inicio
+      ).getTime();
+
+      if (Number.isNaN(inicio)) {
+        cronometro.textContent = "--:--:--";
+        return;
+      }
+
+      const segundos = Math.max(
+        0,
+        Math.floor((Date.now() - inicio) / 1000)
+      );
+
+      const horas = Math.floor(segundos / 3600);
+      const minutos = Math.floor((segundos % 3600) / 60);
+      const segundosRestantes = segundos % 60;
+
+      cronometro.textContent = [
+        horas,
+        minutos,
+        segundosRestantes
+      ].map(function (valor) {
+        return String(valor).padStart(2, "0");
+      }).join(":");
+    });
+  }
+
+  actualizarCronometros();
+  setInterval(actualizarCronometros, 1000);
+</script>
 {% endblock %}

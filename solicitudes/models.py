@@ -271,6 +271,11 @@ class Solicitud(models.Model):
         COMPLETADA = 'completada', "Completada"
         CANCELADA = 'cancelada', "Cancelada"
 
+    class Prioridad(models.TextChoices):
+        NORMAL = "normal", "Normal"
+        ALTA = "alta", "Alta"
+        ALTISIMA = "altisima", "Altísima"
+
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete = models.PROTECT, related_name="solicitudes")
 
     empresa_solicitante = models.ForeignKey(
@@ -298,6 +303,12 @@ class Solicitud(models.Model):
     tipo_vehiculo = models.CharField(max_length=20, choices=TipoVehiculo.choices)
     requiere_aire = models.BooleanField(default=False)
     es_emergencia = models.BooleanField(default=False)
+    prioridad = models.CharField(
+            max_length=10,
+            choices=Prioridad.choices,
+            default=Prioridad.NORMAL,
+            verbose_name="Prioridad",
+        )
     motivo = models.CharField(max_length=500, blank=True)
     observaciones = models.CharField(max_length=500, blank=True)
     novedades_conductor = models.TextField(
@@ -359,3 +370,41 @@ class NotificacionSupervisor(models.Model):
 
     def __str__(self):
         return f"Solicitud #{self.solicitud_id}: {self.usuario}"
+
+class HistorialPrioridad(models.Model):
+    solicitud = models.ForeignKey(
+        Solicitud,
+        on_delete=models.CASCADE,
+        related_name="historial_prioridades",
+    )
+
+    prioridad_anterior = models.CharField(
+        max_length=10,
+        choices=Solicitud.Prioridad.choices,
+    )
+
+    prioridad_nueva = models.CharField(
+        max_length=10,
+        choices=Solicitud.Prioridad.choices,
+    )
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cambios_prioridad_realizados",
+    )
+
+    motivo = models.CharField(max_length=500)
+
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        verbose_name = "Historial de prioridad"
+        verbose_name_plural = "Historial de prioridades"
+
+    def __str__(self):
+        return (
+            f"Solicitud #{self.solicitud_id}: "
+            f"{self.prioridad_anterior} → {self.prioridad_nueva}"
+        )

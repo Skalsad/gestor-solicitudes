@@ -22,6 +22,15 @@ ESTADOS_ACTIVOS = [
     Solicitud.Estado.EN_CURSO,
 ]
 
+def obtener_duracion_oferta(solicitud):
+    duraciones = {
+        Solicitud.Prioridad.NORMAL: 60,
+        Solicitud.Prioridad.ALTA: 30,
+        Solicitud.Prioridad.ALTISIMA: 15,
+    }
+
+    return duraciones.get(solicitud.prioridad, 60)
+
 
 def _limites_mes_actual():
     hoy = timezone.localdate()
@@ -111,8 +120,12 @@ def conductores_compatibles(solicitud, excluir_ofertados=True):
         )
     )
 
-    # En emergencias, primero vehículos habilitados para emergencias.
-    if solicitud.es_emergencia:
+        # Las emergencias y las solicitudes Altísimas
+    # dan preferencia a vehículos habilitados para emergencias.
+    if (
+        solicitud.es_emergencia
+        or solicitud.prioridad == Solicitud.Prioridad.ALTISIMA
+    ):
         qs = qs.order_by(
             "-vehiculo__es_emergencia",
             "servicios_mes",
@@ -130,11 +143,14 @@ def conductores_compatibles(solicitud, excluir_ofertados=True):
 
 
 @transaction.atomic
-def crear_siguiente_oferta(solicitud_id, duracion_segundos=60):
+def crear_siguiente_oferta(solicitud_id, duracion_segundos=None):
     solicitud = Solicitud.objects.select_for_update().get(pk=solicitud_id)
 
     if solicitud.estado != Solicitud.Estado.APROBADA:
         return None
+
+    if duracion_segundos is None:
+        duracion_segundos = obtener_duracion_oferta(solicitud)
 
     if duracion_segundos < 1:
         raise ValueError("La duración de la oferta debe ser positiva.")

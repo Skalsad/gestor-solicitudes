@@ -5,6 +5,14 @@ from . import views
 
 urlpatterns = [
     path(
+    "administracion/tq/",
+    views.administracion_tq,
+    name="administracion_tq",),
+    path(
+    "administracion/tq/<int:pk>/prioridad/",
+    views.cambiar_prioridad,
+    name="cambiar_prioridad",),
+    path(
     "informes/",
     views.centro_informes,
     name="centro_informes",),

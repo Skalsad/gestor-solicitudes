@@ -1,5 +1,12 @@
+from .dispatch import (
+    crear_siguiente_oferta,
+    conductores_compatibles as conductores_compatibles_despacho,
+    obtener_duracion_oferta,
+)
+
 from functools import wraps
 
+from datetime import date, timedelta
 from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -29,6 +36,7 @@ from .forms import SolicitudForm
 from .models import (
     Conductor,
     Empresa,
+    HistorialPrioridad,
     NotificacionSupervisor,
     OfertaConductor,
     PerfilUsuario,
@@ -76,6 +84,48 @@ def solo_roles(*roles):
         return login_required(envoltura)
     return decorador
 
+def solo_administradores_aloha(vista):
+    """Permite el acceso únicamente a administradores de ALOHA."""
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        perfil = getattr(request.user, "perfil", None)
+        empresa = perfil.empresa if perfil else None
+
+        if (
+            rol_de(request.user) != Rol.ADMINISTRADOR
+            or empresa is None
+            or empresa.tipo != Empresa.Tipo.TRANSPORTADORA
+            or empresa.codigo != "900703910-1"
+        ):
+            raise PermissionDenied
+
+        return vista(request, *args, **kwargs)
+
+    return login_required(envoltura)
+
+@login_required
+def inicio(request):
+    rol = rol_de(request.user)
+
+    if rol == Rol.CLIENTE:
+        return redirect("mis_solicitudes")
+
+    if rol == Rol.CONDUCTOR:
+        return redirect("conductor_panel")
+
+    if rol == Rol.ADMINISTRADOR:
+        perfil = getattr(request.user, "perfil", None)
+        empresa = getattr(perfil, "empresa", None)
+
+        if empresa and empresa.codigo == "890300466-5":
+            return redirect("administracion_tq")
+
+        if empresa and empresa.codigo == "900703910-1":
+            return redirect("administracion")
+
+        return render(request, "solicitudes/sin_perfil.html")
+
+    return render(request, "solicitudes/sin_perfil.html")
 
 def solicitudes_visibles(user):
     """Solicitudes que este usuario puede ver, según su rol y su empresa."""
@@ -161,21 +211,6 @@ def fecha_o_none(texto):
     except ValueError:
         return None
 
-
-# -------------------------------------------------------------- inicio
-
-@login_required
-def inicio(request):
-    rol = rol_de(request.user)
-    if rol == Rol.CLIENTE:
-        return redirect("mis_solicitudes")
-    if rol == Rol.CONDUCTOR:
-        return redirect("conductor_panel")
-    if rol == Rol.ADMINISTRADOR:
-        return redirect("administracion")
-    return render(request, "solicitudes/sin_perfil.html")
-
-
 # ------------------------------------------------------------- cliente
 
 
@@ -241,6 +276,125 @@ def cancelar(request, pk):
 # ------------------------------------------------------- administrador
 
 @solo_roles(Rol.ADMINISTRADOR)
+def administracion_tq(request):
+    empresa = getattr(request.user.perfil, "empresa", None)
+
+    if (
+        empresa is None
+        or empresa.tipo != Empresa.Tipo.CONTRATANTE
+        or empresa.codigo != "890300466-5"
+    ):
+        raise PermissionDenied
+
+    solicitudes = (
+        solicitudes_visibles(request.user)
+        .filter(empresa_solicitante=empresa)
+        .exclude(
+            estado__in=[
+                Estado.COMPLETADA,
+                Estado.CANCELADA,
+            ]
+        )
+        .order_by("-fecha_hora")
+    )
+
+    return render(
+        request,
+        "solicitudes/administracion_tq.html",
+        {
+            "solicitudes": solicitudes,
+            "prioridades": Solicitud.Prioridad.choices,
+        },
+    )
+
+
+@solo_roles(Rol.ADMINISTRADOR)
+@require_POST
+def cambiar_prioridad(request, pk):
+    empresa = getattr(request.user.perfil, "empresa", None)
+
+    if (
+        empresa is None
+        or empresa.tipo != Empresa.Tipo.CONTRATANTE
+        or empresa.codigo != "890300466-5"
+    ):
+        raise PermissionDenied
+
+    with transaction.atomic():
+        solicitud = get_object_or_404(
+            Solicitud.objects.select_for_update(),
+            pk=pk,
+            empresa_solicitante=empresa,
+        )
+
+        if solicitud.estado in [
+            Estado.COMPLETADA,
+            Estado.CANCELADA,
+        ]:
+            messages.error(
+                request,
+                "No se puede modificar la prioridad de una solicitud finalizada.",
+            )
+            return redirect("administracion_tq")
+
+        nueva_prioridad = request.POST.get("prioridad", "")
+        motivo = request.POST.get("motivo", "").strip()
+
+        prioridades_validas = dict(Solicitud.Prioridad.choices)
+
+        if nueva_prioridad not in prioridades_validas:
+            messages.error(request, "La prioridad seleccionada no es válida.")
+            return redirect("administracion_tq")
+
+        if not motivo:
+            messages.error(request, "Debes indicar el motivo del cambio.")
+            return redirect("administracion_tq")
+
+        if len(motivo) > 500:
+            messages.error(request, "El motivo no puede superar 500 caracteres.")
+            return redirect("administracion_tq")
+
+        prioridad_anterior = solicitud.prioridad
+
+        if prioridad_anterior == nueva_prioridad:
+            messages.warning(request, "La solicitud ya tiene esa prioridad.")
+            return redirect("administracion_tq")
+
+        solicitud.prioridad = nueva_prioridad
+        solicitud.save(update_fields=["prioridad"])
+
+        HistorialPrioridad.objects.create(
+            solicitud=solicitud,
+            prioridad_anterior=prioridad_anterior,
+            prioridad_nueva=nueva_prioridad,
+            usuario=request.user,
+            motivo=motivo,
+        )
+
+        oferta_pendiente = (
+            OfertaConductor.objects.select_for_update()
+            .filter(
+                solicitud=solicitud,
+                estado=OfertaConductor.Estado.PENDIENTE,
+            )
+            .first()
+        )
+
+        if oferta_pendiente and oferta_pendiente.vence_en > timezone.now():
+            oferta_pendiente.vence_en = (
+        timezone.now()
+        + timedelta(seconds=obtener_duracion_oferta(solicitud))
+    )
+    oferta_pendiente.save(update_fields=["vence_en"])
+
+    messages.success(
+        request,
+        f"Prioridad de la solicitud #{solicitud.pk} actualizada correctamente.",
+    )
+
+    return redirect("administracion_tq")
+
+@solo_administradores_aloha
 def administracion(request):
     visibles = solicitudes_visibles(request.user)
 
@@ -292,7 +446,7 @@ def administracion(request):
     )
 
 
-@solo_roles(Rol.ADMINISTRADOR)
+@solo_administradores_aloha
 @require_POST
 def marcar_notificacion_leida(request, pk):
     notificacion = get_object_or_404(
@@ -311,7 +465,7 @@ def marcar_notificacion_leida(request, pk):
 
     return redirect("administracion")
 
-@solo_roles(Rol.ADMINISTRADOR)
+@solo_administradores_aloha
 def asignar(request, pk):
     solicitud = get_object_or_404(
         solicitudes_visibles(request.user),
