@@ -1,101 +1,463 @@
 {% extends "base.html" %}
+{% block titulo %}Panel del conductor | Gestor{% endblock %}
+{% block clase %}ancho{% endblock %}
 {% block contenido %}
+
 <style>
-  .grande { width: 100%; padding: 14px; font-size: 16px; margin-top: 8px; }
-  .rojo { background: #b91c1c !important; }
-  .gris { background: #6b7280 !important; }
-  .en-linea { color: #065f46; }
-  .fuera { color: #991b1b; }
+  .conductor-panel {
+    --conductor-azul: #2563eb;
+    --conductor-azul-oscuro: #1e40af;
+    --conductor-rojo: #b91c1c;
+    --conductor-verde: #047857;
+    --conductor-gris: #64748b;
+  }
+
+  .conductor-panel .encabezado-panel {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+
+  .conductor-panel .encabezado-panel h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+  }
+
+  .conductor-panel .texto-secundario {
+    color: #64748b;
+    margin: 0;
+  }
+
+  .conductor-panel .tarjeta {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, .05);
+  }
+
+  .conductor-panel .perfil-conductor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .conductor-panel .dato-perfil {
+    margin: 6px 0;
+    color: #475569;
+  }
+
+  .conductor-panel .estado-conductor {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+  }
+
+  .conductor-panel .estado-conductor::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .conductor-panel .en-linea {
+    color: var(--conductor-verde);
+  }
+
+  .conductor-panel .fuera {
+    color: var(--conductor-rojo);
+  }
+
+  .conductor-panel .boton-grande {
+    width: 100%;
+    padding: 13px 16px;
+    margin-top: 8px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .conductor-panel .boton-rojo {
+    background: var(--conductor-rojo) !important;
+  }
+
+  .conductor-panel .boton-gris {
+    background: var(--conductor-gris) !important;
+  }
+
+  .conductor-panel .seccion-titulo {
+    margin: 26px 0 14px;
+    font-size: 20px;
+  }
+
+  .conductor-panel .servicio {
+    margin-bottom: 14px;
+  }
+
+  .conductor-panel .servicio-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .conductor-panel .servicio-cabecera h2 {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.4;
+  }
+
+  .conductor-panel .servicio-detalles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 18px;
+    margin: 0 0 18px;
+  }
+
+  .conductor-panel .detalle {
+    color: #475569;
+    overflow-wrap: anywhere;
+  }
+
+  .conductor-panel .detalle strong {
+    display: block;
+    color: #334155;
+    margin-bottom: 3px;
+  }
+
+  .conductor-panel .acciones-servicio {
+    border-top: 1px solid #e2e8f0;
+    padding-top: 16px;
+  }
+
+  .conductor-panel .acciones-servicio form + form {
+    margin-top: 10px;
+  }
+
+  .conductor-panel .acciones-servicio label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .conductor-panel .acciones-servicio input,
+  .conductor-panel .acciones-servicio textarea {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+  }
+
+  .conductor-panel .sin-servicios {
+    color: #64748b;
+    text-align: center;
+    padding: 24px 12px;
+  }
+
+  .conductor-panel .historial-item {
+    padding: 12px 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .conductor-panel .historial-item:last-child {
+    border-bottom: 0;
+  }
+
+    .conductor-panel .cronometro {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .conductor-panel .cronometro strong {
+    display: block;
+    color: #1e40af;
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+
+  .conductor-panel .cronometro-tiempo {
+    color: #1e3a8a;
+    font-size: 30px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+  }
+
+  @media (max-width: 640px) {
+    .conductor-panel .perfil-conductor {
+      grid-template-columns: 1fr;
+    }
+
+    .conductor-panel .encabezado-panel h1 {
+      font-size: 22px;
+    }
+
+    .conductor-panel .servicio-detalles {
+      grid-template-columns: 1fr;
+    }
+
+    .conductor-panel .tarjeta {
+      padding: 16px;
+    }
+  }
 </style>
 
-{% if not conductor %}
-  <div class="tarjeta">
-    <p>Tu usuario no tiene un perfil de conductor. Pide al administrador que lo cree.</p>
-  </div>
-{% else %}
-  <div class="tarjeta">
-    <h2>{{ conductor }}</h2>
-    <p>{% if conductor.vehiculo %}{{ conductor.vehiculo }}{% else %}Sin vehículo asignado{% endif %}</p>
-    <p>Estado:
-      <strong class="{% if conductor.disponible %}en-linea{% else %}fuera{% endif %}">
-        {% if conductor.disponible %}En línea{% else %}Fuera de línea{% endif %}
-      </strong>
-    </p>
-    <form method="post" action="{% url 'conductor_disponibilidad' %}">
-      {% csrf_token %}
-      <button class="grande {% if conductor.disponible %}rojo{% endif %}">
-        {% if conductor.disponible %}Ponerme fuera de línea{% else %}Ponerme en línea{% endif %}
-      </button>
-    </form>
-  </div>
-
-  {% for s in servicios %}
+<div class="conductor-panel">
+  {% if not conductor %}
     <div class="tarjeta">
-      {% if s.es_emergencia %}<span class="estado urgente">EMERGENCIA</span>{% endif %}
-      <h3>{{ s.origen }} → {{ s.destino }}</h3>
-      <p>
-        <span class="estado">{{ s.get_estado_display }}</span><br>
-        {{ s.fecha_hora|date:"d/m/Y H:i" }} · {{ s.num_pasajeros }} pasajero{{ s.num_pasajeros|pluralize }}<br>
-        Motivo: {{ s.motivo }}<br>
-        {% if s.requiere_aire %}Aire acondicionado requerido<br>{% endif %}
-        {% if s.observaciones %}Notas: {{ s.observaciones }}<br>{% endif %}
-        {% if s.minutos_llegada %}Llegada informada: {{ s.minutos_llegada }} min{% endif %}
-      </p>
-
-      {% if s.estado == "asignada" %}
-        <form method="post" action="{% url 'conductor_accion' s.pk 'aceptar' %}">
-          {% csrf_token %}
-          <label>¿En cuántos minutos llegas?</label>
-          <input type="number" name="minutos" min="1" max="240" required>
-          <button class="grande">Aceptar servicio</button>
-        </form>
-        <form method="post" action="{% url 'conductor_accion' s.pk 'rechazar' %}">
-          {% csrf_token %}
-          <button class="grande gris">Rechazar</button>
-        </form>
-      {% elif s.estado == "aceptada" %}
-        <form method="post" action="{% url 'conductor_accion' s.pk 'en_camino' %}">
-          {% csrf_token %}
-          <button class="grande">Salí hacia el origen</button>
-        </form>
-      {% elif s.estado == "en_camino" %}
-        <form method="post" action="{% url 'conductor_accion' s.pk 'iniciar' %}">
-          {% csrf_token %}
-          <button class="grande">Iniciar servicio</button>
-        </form>
-      
-      {% elif s.estado == "en_curso" %}
-        <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
-          {% csrf_token %}
-
-          <label for="novedades-{{ s.pk }}">
-            Novedades del recorrido (opcional)
-          </label>
-
-          <textarea
-            id="novedades-{{ s.pk }}"
-            name="novedades_conductor"
-            rows="4"
-            maxlength="5000"
-            placeholder="Describe cualquier novedad ocurrida durante el servicio. Déjalo vacío si todo salió bien."
-            style="width: 100%; padding: 12px; margin-top: 8px; box-sizing: border-box;"
-          ></textarea>
-
-          <button class="grande">Finalizar servicio</button>
-        </form>
-      {% endif %}
+      <h2>Perfil de conductor no encontrado</h2>
+      <p>Tu usuario no tiene un perfil de conductor. Pide al administrador que lo cree.</p>
     </div>
-  {% empty %}
-    <div class="tarjeta"><p>No tienes servicios asignados.</p></div>
-  {% endfor %}
+  {% else %}
 
-  {% if historial %}
-    <div class="tarjeta">
-      <h3>Últimos servicios completados</h3>
-      {% for s in historial %}
-        <div class="item">{{ s.origen }} → {{ s.destino }} · {{ s.fecha_hora|date:"d/m/Y H:i" }}</div>
-      {% endfor %}
+    <div class="encabezado-panel">
+      <div>
+        <h1>Panel del conductor</h1>
+        <p class="texto-secundario">Gestiona tu disponibilidad y los servicios asignados.</p>
+      </div>
     </div>
+
+    <div class="tarjeta perfil-conductor">
+      <div>
+        <h2>{{ conductor }}</h2>
+        <p class="dato-perfil">
+          {% if conductor.vehiculo %}
+            {{ conductor.vehiculo }}
+          {% else %}
+            Sin vehículo asignado
+          {% endif %}
+        </p>
+        <p class="dato-perfil">
+          Estado:
+          <span class="estado-conductor {% if conductor.disponible %}en-linea{% else %}fuera{% endif %}">
+            {% if conductor.disponible %}En línea{% else %}Fuera de línea{% endif %}
+          </span>
+        </p>
+      </div>
+
+      <form method="post" action="{% url 'conductor_disponibilidad' %}">
+        {% csrf_token %}
+        <button class="boton-grande {% if conductor.disponible %}boton-rojo{% endif %}">
+          {% if conductor.disponible %}Ponerme fuera de línea{% else %}Ponerme en línea{% endif %}
+        </button>
+      </form>
+    </div>
+
+    <h2 class="seccion-titulo">Mis servicios</h2>
+
+    {% for s in servicios %}
+      <div class="tarjeta servicio">
+        <div class="servicio-cabecera">
+          <h2>{{ s.origen }} → {{ s.destino }}</h2>
+          <div>
+            {% if s.es_emergencia %}
+              <span class="estado urgente">EMERGENCIA</span>
+            {% endif %}
+            <span class="estado">{{ s.get_estado_display }}</span>
+          </div>
+        </div>
+
+        <div class="servicio-detalles">
+          <div class="detalle">
+            <strong>Fecha y hora</strong>
+            {{ s.fecha_hora|date:"d/m/Y H:i" }}
+          </div>
+          <div class="detalle">
+            <strong>Pasajeros</strong>
+            {{ s.num_pasajeros }} pasajero{{ s.num_pasajeros|pluralize }}
+          </div>
+          <div class="detalle">
+            <strong>Motivo</strong>
+            {{ s.motivo }}
+          </div>
+          {% if s.requiere_aire %}
+            <div class="detalle">
+              <strong>Requisito</strong>
+              Aire acondicionado requerido
+            </div>
+          {% endif %}
+          {% if s.observaciones %}
+            <div class="detalle">
+              <strong>Observaciones</strong>
+              {{ s.observaciones }}
+            </div>
+          {% endif %}
+          {% if s.minutos_llegada %}
+            <div class="detalle">
+              <strong>Llegada informada</strong>
+              {{ s.minutos_llegada }} minutos
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="acciones-servicio">
+          {% if s.estado == "asignada" %}
+            <form method="post" action="{% url 'conductor_accion' s.pk 'aceptar' %}">
+              {% csrf_token %}
+              <label for="minutos-{{ s.pk }}">¿En cuántos minutos llegas?</label>
+              <input
+                id="minutos-{{ s.pk }}"
+                type="number"
+                name="minutos"
+                min="1"
+                max="240"
+                required
+              >
+              <button class="boton-grande">Aceptar servicio</button>
+            </form>
+
+            <form method="post" action="{% url 'conductor_accion' s.pk 'rechazar' %}">
+              {% csrf_token %}
+              <button class="boton-grande boton-gris">Rechazar</button>
+            </form>
+
+          {% elif s.estado == "aceptada" %}
+            <form method="post" action="{% url 'conductor_accion' s.pk 'en_camino' %}">
+              {% csrf_token %}
+              <button class="boton-grande">Salí hacia el origen</button>
+            </form>
+
+                    {% elif s.estado == "en_camino" %}
+
+            {% if not s.llegada_en %}
+              <div class="detalle">
+                <strong>Estado del servicio</strong>
+                Te encuentras en camino hacia el punto de recogida.
+              </div>
+
+              <form method="post" action="{% url 'conductor_accion' s.pk 'llegue' %}">
+                {% csrf_token %}
+                <button class="boton-grande">
+                  Llegué al punto de recogida
+                </button>
+              </form>
+
+            {% else %}
+              <div class="cronometro">
+                <strong>Tiempo de espera en el punto de recogida</strong>
+                <div
+                  class="cronometro-tiempo"
+                  data-cronometro
+                  data-inicio="{{ s.llegada_en|date:'c' }}"
+                >00:00:00</div>
+              </div>
+
+              <form method="post" action="{% url 'conductor_accion' s.pk 'iniciar' %}">
+                {% csrf_token %}
+                <button class="boton-grande">
+                  Iniciar recorrido
+                </button>
+              </form>
+            {% endif %}
+
+          {% elif s.estado == "en_curso" %}
+
+            <div class="cronometro">
+              <strong>Tiempo transcurrido del recorrido</strong>
+              <div
+                class="cronometro-tiempo"
+                data-cronometro
+                data-inicio="{{ s.iniciada_en|date:'c' }}"
+              >00:00:00</div>
+            </div>
+
+            <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
+              {% csrf_token %}
+              <label for="novedades-{{ s.pk }}">
+                Novedades del recorrido (opcional)
+              </label>
+
+              <textarea
+                id="novedades-{{ s.pk }}"
+                name="novedades_conductor"
+                rows="4"
+                maxlength="5000"
+                placeholder="Describe cualquier novedad ocurrida durante el servicio. Déjalo vacío si todo salió bien."
+              ></textarea>
+
+              <button class="boton-grande">
+                Finalizar servicio
+              </button>
+            </form>
+            <form method="post" action="{% url 'conductor_accion' s.pk 'finalizar' %}">
+              {% csrf_token %}
+              <label for="novedades-{{ s.pk }}">Novedades del recorrido (opcional)</label>
+              <textarea
+                id="novedades-{{ s.pk }}"
+                name="novedades_conductor"
+                rows="4"
+                maxlength="5000"
+                placeholder="Describe cualquier novedad ocurrida durante el servicio. Déjalo vacío si todo salió bien."
+              ></textarea>
+              <button class="boton-grande">Finalizar servicio</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+
+    {% empty %}
+      <div class="tarjeta sin-servicios">
+        <p>No tienes servicios asignados.</p>
+      </div>
+    {% endfor %}
+
+    {% if historial %}
+      <div class="tarjeta">
+        <h2>Últimos servicios completados</h2>
+        {% for s in historial %}
+          <div class="historial-item">
+            <strong>{{ s.origen }} → {{ s.destino }}</strong><br>
+            <span class="texto-secundario">{{ s.fecha_hora|date:"d/m/Y H:i" }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
   {% endif %}
-{% endif %}
+</div>
+
+<script>
+  function actualizarCronometros() {
+    const cronometros = document.querySelectorAll("[data-cronometro]");
+
+    cronometros.forEach(function (cronometro) {
+      const inicio = new Date(
+        cronometro.dataset.inicio
+      ).getTime();
+
+      if (Number.isNaN(inicio)) {
+        cronometro.textContent = "--:--:--";
+        return;
+      }
+
+      const segundos = Math.max(
+        0,
+        Math.floor((Date.now() - inicio) / 1000)
+      );
+
+      const horas = Math.floor(segundos / 3600);
+      const minutos = Math.floor((segundos % 3600) / 60);
+      const segundosRestantes = segundos % 60;
+
+      cronometro.textContent = [
+        horas,
+        minutos,
+        segundosRestantes
+      ].map(function (valor) {
+        return String(valor).padStart(2, "0");
+      }).join(":");
+    });
+  }
+
+  actualizarCronometros();
+  setInterval(actualizarCronometros, 1000);
+</script>
 {% endblock %}

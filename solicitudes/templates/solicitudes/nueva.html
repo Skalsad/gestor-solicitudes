@@ -1,11 +1,151 @@
+
 {% extends "base.html" %}
+
+{% block titulo %}Solicitar servicio | Gestor{% endblock %}
+{% block clase %}ancho{% endblock %}
+
 {% block contenido %}
-<div class="tarjeta">
-  <h2>Solicitar servicio</h2>
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Enviar solicitud</button>
-  </form>
+
+<style>
+  .solicitud-panel {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  .solicitud-panel .encabezado {
+    margin-bottom: 22px;
+  }
+
+  .solicitud-panel .encabezado h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    color: #172554;
+  }
+
+  .solicitud-panel .descripcion {
+    color: #64748b;
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .solicitud-panel .tarjeta {
+    padding: 26px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, .05);
+  }
+
+  .solicitud-panel form p {
+    margin: 0 0 19px;
+  }
+
+  .solicitud-panel form label {
+    display: block;
+    margin-bottom: 7px;
+    color: #334155;
+    font-weight: 600;
+  }
+
+  .solicitud-panel input:not([type="checkbox"]):not([type="radio"]),
+  .solicitud-panel select,
+  .solicitud-panel textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  .solicitud-panel textarea {
+    min-height: 100px;
+    resize: vertical;
+  }
+
+  .solicitud-panel input:focus,
+  .solicitud-panel select:focus,
+  .solicitud-panel textarea:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+  }
+
+  .solicitud-panel input[type="checkbox"],
+  .solicitud-panel input[type="radio"] {
+    width: auto;
+    margin-right: 8px;
+  }
+
+  .solicitud-panel .helptext {
+    display: block;
+    margin-top: 5px;
+    color: #64748b;
+    font-size: 12px;
+  }
+
+  .solicitud-panel .errorlist {
+    color: #b91c1c;
+    font-size: 13px;
+    margin: 5px 0;
+    padding-left: 18px;
+  }
+
+  .solicitud-panel .acciones {
+    border-top: 1px solid #e2e8f0;
+    padding-top: 20px;
+    margin-top: 10px;
+  }
+
+  .solicitud-panel .boton-enviar {
+    width: 100%;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: 700;
+    background: #2563eb;
+    border-radius: 9px;
+  }
+
+  .solicitud-panel .boton-enviar:hover {
+    background: #1d4ed8;
+  }
+
+  @media (max-width: 600px) {
+    .solicitud-panel .tarjeta {
+      padding: 18px;
+    }
+
+    .solicitud-panel .encabezado h1 {
+      font-size: 22px;
+    }
+  }
+</style>
+
+<div class="solicitud-panel">
+
+  <div class="encabezado">
+    <h1>Solicitar servicio</h1>
+    <p class="descripcion">
+      Completa la información del recorrido para registrar tu solicitud de transporte.
+    </p>
+  </div>
+
+  <div class="tarjeta">
+    <form method="post">
+      {% csrf_token %}
+
+      {{ form.as_p }}
+
+      <div class="acciones">
+        <button type="submit" class="boton-enviar">
+          Enviar solicitud
+        </button>
+      </div>
+    </form>
+  </div>
+
 </div>
+
 {% endblock %}

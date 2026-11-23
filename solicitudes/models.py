@@ -165,6 +165,58 @@ class Conductor(models.Model):
     def __str__(self):
         return self.usuario.get_full_name() or self.usuario.username
 
+    
+class OfertaConductor(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        ACEPTADA = "aceptada", "Aceptada"
+        RECHAZADA = "rechazada", "Rechazada"
+        VENCIDA = "vencida", "Vencida"
+        CANCELADA = "cancelada", "Cancelada"
+
+    solicitud = models.ForeignKey(
+        "Solicitud",
+        on_delete=models.CASCADE,
+        related_name="ofertas",
+    )
+    conductor = models.ForeignKey(
+        Conductor,
+        on_delete=models.PROTECT,
+        related_name="ofertas_recibidas",
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        default=Estado.PENDIENTE,
+    )
+    creada = models.DateTimeField(auto_now_add=True)
+    vence_en = models.DateTimeField()
+    respondida_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creada"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["solicitud", "conductor"],
+                name="oferta_unica_por_solicitud_conductor",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["estado", "vence_en"],
+                name="oferta_estado_vencimiento_idx",
+            ),
+        ]
+        verbose_name = "Oferta a conductor"
+        verbose_name_plural = "Ofertas a conductores"
+
+    def __str__(self):
+        return (
+            f"Oferta de solicitud #{self.solicitud_id} "
+            f"para {self.conductor}"
+        )
+
+
 class Solicitud(models.Model):
     punto_origen = models.ForeignKey(
         PuntoTarifa, on_delete=models.PROTECT, null=True, blank=True,
@@ -219,6 +271,11 @@ class Solicitud(models.Model):
         COMPLETADA = 'completada', "Completada"
         CANCELADA = 'cancelada', "Cancelada"
 
+    class Prioridad(models.TextChoices):
+        NORMAL = "normal", "Normal"
+        ALTA = "alta", "Alta"
+        ALTISIMA = "altisima", "Altísima"
+
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete = models.PROTECT, related_name="solicitudes")
 
     empresa_solicitante = models.ForeignKey(
@@ -246,6 +303,12 @@ class Solicitud(models.Model):
     tipo_vehiculo = models.CharField(max_length=20, choices=TipoVehiculo.choices)
     requiere_aire = models.BooleanField(default=False)
     es_emergencia = models.BooleanField(default=False)
+    prioridad = models.CharField(
+            max_length=10,
+            choices=Prioridad.choices,
+            default=Prioridad.NORMAL,
+            verbose_name="Prioridad",
+        )
     motivo = models.CharField(max_length=500, blank=True)
     observaciones = models.CharField(max_length=500, blank=True)
     novedades_conductor = models.TextField(
@@ -259,6 +322,14 @@ class Solicitud(models.Model):
 
     minutos_llegada = models.PositiveBigIntegerField(null=True, blank=True)
 
+    # Registro cronológico del servicio
+    asignada_en = models.DateTimeField(null=True, blank=True)
+    aceptada_en = models.DateTimeField(null=True, blank=True)
+    en_camino_en = models.DateTimeField(null=True, blank=True)
+    llegada_en = models.DateTimeField(null=True, blank=True)
+    iniciada_en = models.DateTimeField(null=True, blank=True)
+    finalizada_en = models.DateTimeField(null=True, blank=True)
+
     creada = models.DateTimeField(auto_now_add=True)
 
     actualizada = models.DateTimeField(auto_now=True)
@@ -270,3 +341,70 @@ class Solicitud(models.Model):
 
     def __str__(self):
         return f"#{self.pk} {self.origen} -> {self.destino}"
+
+class NotificacionSupervisor(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notificaciones_transporte",
+    )
+    solicitud = models.ForeignKey(
+        "Solicitud",
+        on_delete=models.CASCADE,
+        related_name="notificaciones_supervisor",
+    )
+    mensaje = models.CharField(max_length=255)
+    creada = models.DateTimeField(auto_now_add=True)
+    leida = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-creada"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "solicitud"],
+                name="notificacion_unica_supervisor_solicitud",
+            ),
+        ]
+        verbose_name = "Notificación a supervisor"
+        verbose_name_plural = "Notificaciones a supervisores"
+
+    def __str__(self):
+        return f"Solicitud #{self.solicitud_id}: {self.usuario}"
+
+class HistorialPrioridad(models.Model):
+    solicitud = models.ForeignKey(
+        Solicitud,
+        on_delete=models.CASCADE,
+        related_name="historial_prioridades",
+    )
+
+    prioridad_anterior = models.CharField(
+        max_length=10,
+        choices=Solicitud.Prioridad.choices,
+    )
+
+    prioridad_nueva = models.CharField(
+        max_length=10,
+        choices=Solicitud.Prioridad.choices,
+    )
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cambios_prioridad_realizados",
+    )
+
+    motivo = models.CharField(max_length=500)
+
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        verbose_name = "Historial de prioridad"
+        verbose_name_plural = "Historial de prioridades"
+
+    def __str__(self):
+        return (
+            f"Solicitud #{self.solicitud_id}: "
+            f"{self.prioridad_anterior} → {self.prioridad_nueva}"
+        )

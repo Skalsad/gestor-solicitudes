@@ -1,0 +1,302 @@
+
+{% extends "base.html" %}
+
+{% block titulo %}Administración TQ | Gestor{% endblock %}
+{% block clase %}ancho{% endblock %}
+
+{% block contenido %}
+
+<style>
+  .tq-encabezado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 25px;
+  }
+
+  .tq-encabezado h1 {
+    margin: 0 0 5px;
+    color: #172554;
+  }
+
+  .tq-subtitulo {
+    color: #64748b;
+    margin: 0;
+  }
+
+  .tq-contador {
+    background: #eff6ff;
+    color: #1d4ed8;
+    padding: 9px 15px;
+    border-radius: 20px;
+    font-weight: 700;
+    font-size: 13px;
+  }
+
+  .tq-tabla-contenedor {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    overflow-x: auto;
+    box-shadow: 0 4px 15px rgba(15,23,42,.04);
+  }
+
+  .tq-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 850px;
+  }
+
+  .tq-tabla th,
+  .tq-tabla td {
+    padding: 15px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+
+  .tq-tabla th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+
+  .tq-tabla td {
+    font-size: 14px;
+    color: #334155;
+  }
+
+  .tq-tabla tr:last-child td {
+    border-bottom: none;
+  }
+
+  .tq-prioridad {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .prioridad-normal {
+    background: #e0f2fe;
+    color: #075985;
+  }
+
+  .prioridad-alta {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .prioridad-altisima {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+
+  .tq-formulario {
+    display: grid;
+    gap: 8px;
+    min-width: 190px;
+  }
+
+  .tq-formulario select,
+  .tq-formulario textarea {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  .tq-formulario textarea {
+    min-height: 60px;
+    resize: vertical;
+  }
+
+  .tq-formulario button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+    background: #1d4ed8;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .tq-formulario button:hover {
+    background: #1e40af;
+  }
+
+  .tq-historial {
+    margin-top: 8px;
+    font-size: 12px;
+  }
+
+  .tq-historial summary {
+    cursor: pointer;
+    color: #1d4ed8;
+    font-weight: 700;
+  }
+
+  .tq-historial-item {
+    padding: 10px;
+    margin-top: 7px;
+    background: #f8fafc;
+    border-radius: 8px;
+    line-height: 1.6;
+  }
+
+  .tq-vacio {
+    text-align: center;
+    padding: 35px;
+    color: #64748b;
+  }
+
+  .tq-mensajes {
+    margin-bottom: 18px;
+  }
+
+  .tq-mensaje {
+    padding: 12px 15px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: #eff6ff;
+    color: #1e40af;
+  }
+
+  @media (max-width: 650px) {
+    .tq-encabezado h1 {
+      font-size: 23px;
+    }
+  }
+</style>
+
+<div class="tq-encabezado">
+  <div>
+    <h1>Panel administrativo TQ</h1>
+    <p class="tq-subtitulo">
+      Consulta y gestión de prioridades de transporte.
+    </p>
+  </div>
+
+  <span class="tq-contador">
+    {{ solicitudes|length }} solicitudes activas
+  </span>
+</div>
+
+{% if messages %}
+  <div class="tq-mensajes">
+    {% for message in messages %}
+      <div class="tq-mensaje">{{ message }}</div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div class="tq-tabla-contenedor">
+  <table class="tq-tabla">
+    <thead>
+      <tr>
+        <th>Solicitud</th>
+        <th>Trayecto</th>
+        <th>Fecha</th>
+        <th>Estado</th>
+        <th>Prioridad actual</th>
+        <th>Modificar prioridad</th>
+      </tr>
+    </thead>
+
+    <tbody>
+      {% for s in solicitudes %}
+        <tr>
+          <td>
+            <strong>#{{ s.pk }}</strong><br>
+            <small>{{ s.solicitante.get_full_name|default:s.solicitante.username }}</small>
+          </td>
+
+          <td>
+            <strong>{{ s.origen }}</strong><br>
+            → {{ s.destino }}
+          </td>
+
+          <td>
+            {{ s.fecha_hora|date:"d/m/Y" }}<br>
+            {{ s.fecha_hora|date:"H:i" }}
+          </td>
+
+          <td>{{ s.get_estado_display }}</td>
+
+          <td>
+            <span class="tq-prioridad prioridad-{{ s.prioridad }}">
+              {{ s.get_prioridad_display }}
+            </span>
+          </td>
+
+          <td>
+            <form
+              class="tq-formulario"
+              method="post"
+              action="{% url 'cambiar_prioridad' s.pk %}"
+            >
+              {% csrf_token %}
+
+              <select name="prioridad" required>
+                {% for valor, etiqueta in prioridades %}
+                  <option
+                    value="{{ valor }}"
+                    {% if s.prioridad == valor %}selected{% endif %}
+                  >
+                    {{ etiqueta }}
+                  </option>
+                {% endfor %}
+              </select>
+
+              <textarea
+                name="motivo"
+                maxlength="500"
+                placeholder="Motivo obligatorio del cambio..."
+                required
+              ></textarea>
+
+              <button type="submit">Guardar cambio</button>
+            </form>
+
+            <details class="tq-historial">
+              <summary>Ver historial</summary>
+
+              {% for cambio in s.historial_prioridades.all %}
+                <div class="tq-historial-item">
+                  <strong>
+                    {{ cambio.get_prioridad_display|default:cambio.prioridad_nueva }}
+                  </strong>
+                  <br>
+                  {{ cambio.prioridad_anterior }} → {{ cambio.prioridad_nueva }}
+                  <br>
+                  Usuario: {{ cambio.usuario.get_full_name|default:cambio.usuario.username }}
+                  <br>
+                  Fecha: {{ cambio.fecha|date:"d/m/Y H:i" }}
+                  <br>
+                  Motivo: {{ cambio.motivo }}
+                </div>
+              {% empty %}
+                <p>Aún no hay modificaciones.</p>
+              {% endfor %}
+            </details>
+          </td>
+        </tr>
+
+      {% empty %}
+        <tr>
+          <td colspan="6" class="tq-vacio">
+            No hay solicitudes activas para mostrar.
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}
